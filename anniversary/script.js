@@ -453,6 +453,18 @@
     if (e.key === "ArrowRight") openViewer(vList, vIdx + 1);
     if (e.key === "ArrowLeft") openViewer(vList, vIdx - 1);
   });
+  // the scrapbook camera
+  const SB = C.scrapbook || {}, sbList = [].concat(SB.media || []);
+  if (!sbList.length) $("#scrap").remove();
+  else {
+    $("#scrap-title").textContent = SB.title || "Little Moments";
+    ["#cam-s1", "#cam-s2", "#cam-s3"].forEach((id, i) => {
+      const src = sbList[i % sbList.length];
+      if (src && !isVideo(src)) $(id).style.backgroundImage = `url(${JSON.stringify(src)})`;
+    });
+    const sbItems = sbList.map((s, i) => ({ title: SB.title || "", sub: `${i + 1} of ${sbList.length}`, media: [s] }));
+    $("#camera").addEventListener("click", () => openViewer(sbItems, 0));
+  }
   const memItems = C.relive.map((m) => ({ title: m.title, sub: m.date, media: mediaOf(m), text: memText(m) }));
   $("#memories").addEventListener("click", (e) => {
     const t = e.target.closest("[data-i]");

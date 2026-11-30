@@ -47,6 +47,13 @@ window.CONTENT = {
     endingSubtitle: "Forever yours",
   },
 
+  // The scrapbook camera: extra photos and videos live here. Tap the camera to open them one by one.
+  // Add as many as you like to "media". Leave the list empty to hide this scene.
+  scrapbook: {
+    title: "Little Moments",
+    media: ["photos/wa0034.jpg", "photos/wa0035.jpg", "photos/wa0036.jpg", "photos/wa0037.jpg", "photos/wa0043.jpg", "photos/wa0045.jpg", "photos/wa0046.jpg"],
+  },
+
   // The record player near the end. It plays and pauses the background song.
   // photo is the picture on the player card (any photo you like).
   vinyl: {
