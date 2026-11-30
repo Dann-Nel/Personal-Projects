@@ -141,9 +141,14 @@
       audio.loop = true;
       audio.volume = volume / 100;
       audio.addEventListener("error", () => { music.ready = false; useYouTube(); }, { once: true });
-      Object.assign(music, { ready: true, play: () => audio.play().catch(() => {}), pause: () => audio.pause() });
+      Object.assign(music, { ready: true, pause: () => audio.pause(),
+        // if the browser refuses to start the sound, show the button as off and try again on the next tap
+        play: () => audio.play().catch(() => {
+          music.wanted = false; syncMusic();
+          addEventListener("pointerdown", () => { if (!music.wanted && !music.userOff) { music.wanted = true; syncMusic(); } }, { once: true });
+        }) });
     } else useYouTube();
-    musicBtn.onclick = () => { music.wanted = !music.wanted; syncMusic(); };
+    musicBtn.onclick = (e) => { e.stopPropagation(); music.wanted = !music.wanted; music.userOff = !music.wanted; syncMusic(); };
     // the song steps aside for any video on the page and comes back when it stops
     const videoChange = () => {
       clearTimeout(music.timer);
