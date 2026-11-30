@@ -73,6 +73,7 @@
   const DOODLES = {
     couple: `<svg class="doodle sc-doodle" viewBox="0 0 90 100" aria-hidden="true"><g class="nofill"><circle cx="26" cy="16" r="9"/><path d="M26 25 V58 M26 36 L44 46 M26 58 L16 88 M26 58 L36 88"/><circle cx="64" cy="18" r="9"/><path d="M64 27 L50 62 H78 Z M64 36 L46 46 M58 62 L54 88 M70 62 L74 88"/><path d="M44 46 Q45 43 46 46" /></g><path d="M45 8 c-3 -6 -9 -3 -6 2 l6 6 l6 -6 c3 -5 -3 -8 -6 -2z" fill="#ff9fb0" stroke="none"/></svg>`,
     hearts: `<svg class="doodle sc-doodle" viewBox="0 0 100 70" aria-hidden="true"><g class="nofill"><path d="M28 62 C6 44 8 18 26 18 C34 18 38 24 38 24 C38 24 42 18 50 18 C66 18 66 44 28 62Z" transform="translate(0 -6) rotate(-8 28 40)"/><path d="M72 62 C52 46 54 24 70 24 C77 24 80 29 80 29 C80 29 83 24 90 24 C104 24 102 48 72 62Z" transform="translate(-4 -4) rotate(8 72 44)"/></g><g class="ink"><circle cx="22" cy="34" r="2"/><circle cx="34" cy="34" r="2"/><circle cx="68" cy="38" r="2"/><circle cx="80" cy="38" r="2"/></g><path class="nofill" d="M24 42 q4 4 8 0 M70 46 q4 4 8 0"/></svg>`,
+    pin: `<svg class="doodle sc-doodle" viewBox="0 0 40 60" aria-hidden="true"><g class="nofill"><path d="M20 54 C8 38 6 30 6 22 a14 14 0 0 1 28 0 c0 8 -2 16 -14 32z"/><circle cx="20" cy="22" r="5"/></g></svg>`,
     ornament: `<svg class="doodle sc-orn" viewBox="0 0 120 34" aria-hidden="true"><g class="nofill"><path d="M60 30 C44 20 40 8 50 6 C56 5 60 11 60 11 C60 11 64 5 70 6 C80 8 76 20 60 30Z"/><path d="M52 26 C40 28 30 24 18 26 C12 27 8 22 12 19 C16 16 21 21 17 23"/><path d="M68 26 C80 28 90 24 102 26 C108 27 112 22 108 19 C104 16 99 21 103 23"/></g></svg>`,
   };
   const icon = (name) => `<div class="icon"><svg class="doodle" viewBox="0 0 60 60" aria-hidden="true">${ICONS[name] || ICONS.heart}</svg></div>`;
@@ -356,9 +357,20 @@
     slideOf("A special message about our beginning", C.beginningMessage, (C.story[0] && (C.story[0].media || C.story[0].photo)) || [], "Us at the beginning");
   carousel($("#story"), $("#story-dots"), $("#story-nav"));
 
-  $("#timeline").innerHTML = C.timeline.map((t, i) =>
-    `<div class="t-item reveal"><span class="t-date">${esc(t.date)}</span>
-      <figure class="polaroid" style="rotate:${[-2, 1.5, -1, 2.5][i % 4]}deg">${media(t, t.caption, filmStamp(t.date))}<figcaption>${esc(t.caption)}</figcaption></figure></div>`).join("");
+  // the polaroid wall: tilted prints with a pin, tap one to open all of its photos and videos
+  const TILTS = [-5, 4, -3, 6, -6, 3, -4, 5, -2, 6, -5, 3];
+  const mediaOf = (it) => [].concat(it.media || it.photo || []);
+  const thumbOf = (src, alt) => isVideo(src)
+    ? `<video src="${esc(src)}#t=0.1" data-src="${esc(src)}" muted playsinline preload="metadata" aria-label="${esc(alt)}"></video>`
+    : `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" data-src="${esc(src)}">`;
+  $("#timeline").innerHTML = C.timeline.map((t, i) => {
+    const m = mediaOf(t);
+    return `<button class="sc-pol reveal" data-i="${i}" style="--tilt:${TILTS[i % TILTS.length]}deg" aria-label="${esc(t.caption)}, ${esc(t.date)}">
+      <span class="sc-pin" aria-hidden="true"></span>
+      <span class="sc-pol-img">${m[0] ? thumbOf(m[0], t.caption) : ""}${m.length > 1 ? `<b class="sc-more">+${m.length - 1}</b>` : ""}</span>
+      <span class="sc-pol-cap">${esc(t.caption)}</span><span class="sc-pol-date">${esc(t.date)}</span></button>`;
+  }).join("");
+  $("#wall-d1").innerHTML = DOODLES.pin; $("#wall-d2").innerHTML = DOODLES.hearts; $("#wall-d3").innerHTML = DOODLES.couple;
 
   $("#memories").innerHTML = C.relive.map((m, i) =>
     `<div class="memory reveal">
@@ -404,6 +416,39 @@
   });
   }
   wireMedia(document);
+
+  /* ---------- photo viewer ---------- */
+  const dlg = $("#chapter"), dlgBody = $("#chapter-body");
+  let vList = [], vIdx = 0;
+  function openViewer(list, i) {
+    vList = list; vIdx = (i + list.length) % list.length;
+    const it = vList[vIdx];
+    dlgBody.innerHTML = `${it.sub ? `<span class="num">${esc(it.sub)}</span>` : ""}<h3>${esc(it.title || "")}</h3>` +
+      (it.media && it.media.length ? `<figure class="polaroid">${media({ media: it.media }, it.title || "", it.stamp)}</figure>` : "") +
+      (it.text ? `<p>${esc(it.text)}</p>` : "");
+    wireMedia(dlgBody);
+    dlgBody.scrollTop = 0;
+    dlg.querySelectorAll(".chapter-nav button").forEach((b) => (b.hidden = vList.length < 2));
+    if (!dlg.open) { dlg.showModal(); document.body.classList.add("locked"); }
+  }
+  dlg.addEventListener("click", (e) => {
+    const act = e.target.dataset.go;
+    if (e.target === dlg || act === "close") dlg.close();   // a tap on the dimmed backdrop lands on the dialog itself
+    else if (act) openViewer(vList, vIdx + +act);
+  });
+  dlg.addEventListener("close", () => {
+    document.body.classList.remove("locked");
+    dlgBody.querySelectorAll("video").forEach((v) => v.pause());
+  });
+  dlg.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") openViewer(vList, vIdx + 1);
+    if (e.key === "ArrowLeft") openViewer(vList, vIdx - 1);
+  });
+  const wallItems = C.timeline.map((t) => ({ title: t.caption, sub: t.date, media: mediaOf(t), stamp: filmStamp(t.date) }));
+  $("#timeline").addEventListener("click", (e) => {
+    const pol = e.target.closest(".sc-pol");
+    if (pol) openViewer(wallItems, +pol.dataset.i);
+  });
 
   const L = C.letter;
   $("#paper").innerHTML = `<span class="seal" aria-hidden="true">&hearts;</span><p>${esc(L.greeting)}</p>` +

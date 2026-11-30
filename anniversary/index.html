@@ -57,9 +57,11 @@
     <div class="sc-nav" id="story-nav"><button class="sc-arrow prev" aria-label="Previous">&#8249;</button><span class="sc-dots" id="story-dots"></span><button class="sc-arrow next" aria-label="Next">&#8250;</button></div>
   </section>
 
-  <section id="days">
-    <h2>Our 365 days together</h2>
-    <div class="timeline" id="timeline"></div>
+  <section id="days" class="scene wall-scene">
+    <div class="sc-bg wall-bg" aria-hidden="true"></div>
+    <h2 class="scene-title">Our 365 Days Together</h2>
+    <div class="sc-wall" id="timeline"></div>
+    <span class="sc-deco d1" id="wall-d1" aria-hidden="true"></span><span class="sc-deco d2" id="wall-d2" aria-hidden="true"></span><span class="sc-deco d3" id="wall-d3" aria-hidden="true"></span>
   </section>
 
   <section id="relive">
@@ -108,7 +110,7 @@
   <footer>made with love, for you</footer>
 </main>
 
-<dialog id="chapter" class="chapter-dialog" aria-label="Chapter">
+<dialog id="chapter" class="chapter-dialog" aria-label="Photos">
   <button class="x" data-go="close" aria-label="Close">&times;</button>
   <div id="chapter-body"></div>
   <div class="chapter-nav"><button data-go="-1">&larr; previous</button><button data-go="1">next &rarr;</button></div>
