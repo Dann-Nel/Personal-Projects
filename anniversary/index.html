@@ -12,6 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&family=Nunito:wght@400;600;800&family=Share+Tech+Mono&family=Special+Elite&family=Great+Vibes&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="theme-red.css">
+<link rel="stylesheet" href="scenes.css">
 </head>
 <body class="locked">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -21,7 +22,7 @@
 <div id="yt-holder" aria-hidden="true"><div id="yt"></div></div>
 <button id="music" class="music" aria-label="Pause the song" hidden><span>&#9834;</span></button>
 
-<header id="opening">
+<header id="opening" class="scene mail">
   <div class="hero-bg" id="op-bg" aria-hidden="true"></div>
   <h1 id="op-title"></h1>
   <p id="op-hint" class="hint"></p>
@@ -36,22 +37,24 @@
     </button>
     <div class="op-char bob late" id="op-b"></div>
   </div>
-  <a href="#start" class="btn" id="op-btn" hidden></a>
 </header>
 
 <main id="main" hidden>
-  <nav class="nav" aria-label="Sections">
-    <a href="#start">The start</a><a href="#days">365 days</a><a href="#relive">Relive</a><a href="#wrapped">Wrapped</a><a href="#letter">Letter</a>
-  </nav>
-
-  <section id="start">
-    <h2>How it all started</h2>
-    <div class="stage" id="stage-start"></div>
-    <div class="stage-btns" data-stage="start">
-      <button data-act="walk">Walk</button><button data-act="hug">Hug</button><button data-act="kiss">Kiss</button><button data-act="reset">Again</button>
+  <section id="hero" class="scene hero">
+    <div class="hero-bg" id="hero-bg" aria-hidden="true"></div>
+    <h2 class="hero-title" id="hero-title"></h2>
+    <div class="hero-stage">
+      <div class="stage" id="stage-start"></div>
+      <div class="stage-btns" data-stage="start">
+        <button data-act="walk">Walk</button><button data-act="hug">Hug</button><button data-act="kiss">Kiss</button><button data-act="reset">Again</button>
+      </div>
     </div>
-    <div class="story" id="story"></div>
-    <blockquote class="note" id="beginning"></blockquote>
+  </section>
+
+  <section id="start" class="scene story-scene">
+    <h2 class="scene-title">How it all started</h2>
+    <div class="sc-carousel reveal" id="story" tabindex="0" aria-label="Our story, swipe sideways"></div>
+    <div class="sc-nav" id="story-nav"><button class="sc-arrow prev" aria-label="Previous">&#8249;</button><span class="sc-dots" id="story-dots"></span><button class="sc-arrow next" aria-label="Next">&#8250;</button></div>
   </section>
 
   <section id="days">

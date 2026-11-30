@@ -151,8 +151,6 @@ button.card:active { translate: 0 2px; box-shadow: 0 8px 18px #0009, var(--frame
 .final { font-family: var(--script); font-style: normal; font-weight: 400; color: var(--cream); font-size: clamp(3rem, 12vw, 5.4rem); line-height: 1.1; letter-spacing: 0; text-shadow: 0 2px 26px #000a; }
 
 /* ---------- big lines between sections ---------- */
-main > section:not(#start):not(#ending)::before { background: linear-gradient(90deg, transparent, #fff3e688, transparent) center / 70% 1px no-repeat; opacity: 1; }
-#ending::before { display: none; }
 .breather { background: linear-gradient(180deg, #7a0d17, #5c0a10); border-block: 1px solid #fff3e655; color: var(--cream); }
 .breather blockquote { font: 400 clamp(2.8rem, 11vw, 5.2rem)/1.05 var(--script); color: var(--cream); text-shadow: 0 2px 22px #0008; }
 .breather blockquote::before { color: var(--blush); font-family: var(--serif); }

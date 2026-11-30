@@ -153,7 +153,6 @@ button.card:active { translate: 0 2px; box-shadow: 0 8px 18px #000b, inset 0 1px
 .final { font-family: var(--serif); font-style: italic; color: var(--gold); font-size: clamp(2.6rem, 9.5vw, 4.4rem); letter-spacing: 0; text-shadow: 0 0 34px #f3cf8666; }
 
 /* ---------- big lines between sections ---------- */
-main > section:not(#start)::before { background: linear-gradient(90deg, transparent, #f3cf8688, transparent) center / 70% 1px no-repeat; opacity: 1; }
 .breather { background: linear-gradient(180deg, #121846, #1f1a56 60%, #2b2060); border-block: 1px solid #f3cf8644; color: var(--cream); }
 .breather blockquote { font: 700 clamp(2.5rem, 9vw, 4.6rem)/1.05 var(--serif); font-style: italic; color: var(--cream); text-shadow: 0 0 26px #f3cf8644; }
 .breather blockquote::before { color: var(--gold); }

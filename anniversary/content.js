@@ -37,7 +37,10 @@ window.CONTENT = {
   music: { file: "music/postcards.mp3", youtubeId: "DB7jsjt4Uec", volume: 60 },
 
   // Full-screen photos behind the opening title and the last screen. A video also works: use a .mp4 path.
+  // mail: the photo behind the envelope. hero: the photo and title of the title scene, then the last screen.
+  mail: { photo: "photos/wa0050.jpg" },
   hero: {
+    title: "Happy 1 Year, My Love!",
     opening: "photos/wa0039.jpg",
     ending: "photos/wa0042.jpg",
     endingTitle: "Happy 1 Year, My Love",
@@ -54,11 +57,10 @@ window.CONTENT = {
   },
 
   opening: {
-    title: "Happy 1 Year",
-    hint: "tap the envelope",
+    title: "You got a mail!",
+    hint: "Click the wax to open",
     letterLine1: "To my favourite person,",
     letterLine2: "365 days of us.",
-    button: "Read our story",
   },
 
   // ---------- How it all started ----------

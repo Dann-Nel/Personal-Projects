@@ -70,6 +70,11 @@
     camera: `<path fill="#bde0fe" d="M10 20 h12 l3 -6 h10 l3 6 h12 v26 h-40Z"/><circle fill="#fff" cx="30" cy="33" r="8"/>`,
     flower: `<g fill="#ff8fab"><circle cx="30" cy="16" r="8"/><circle cx="43" cy="26" r="8"/><circle cx="38" cy="41" r="8"/><circle cx="22" cy="41" r="8"/><circle cx="17" cy="26" r="8"/></g><circle fill="#ffd97d" cx="30" cy="30" r="7"/>`,
   };
+  const DOODLES = {
+    couple: `<svg class="doodle sc-doodle" viewBox="0 0 90 100" aria-hidden="true"><g class="nofill"><circle cx="26" cy="16" r="9"/><path d="M26 25 V58 M26 36 L44 46 M26 58 L16 88 M26 58 L36 88"/><circle cx="64" cy="18" r="9"/><path d="M64 27 L50 62 H78 Z M64 36 L46 46 M58 62 L54 88 M70 62 L74 88"/><path d="M44 46 Q45 43 46 46" /></g><path d="M45 8 c-3 -6 -9 -3 -6 2 l6 6 l6 -6 c3 -5 -3 -8 -6 -2z" fill="#ff9fb0" stroke="none"/></svg>`,
+    hearts: `<svg class="doodle sc-doodle" viewBox="0 0 100 70" aria-hidden="true"><g class="nofill"><path d="M28 62 C6 44 8 18 26 18 C34 18 38 24 38 24 C38 24 42 18 50 18 C66 18 66 44 28 62Z" transform="translate(0 -6) rotate(-8 28 40)"/><path d="M72 62 C52 46 54 24 70 24 C77 24 80 29 80 29 C80 29 83 24 90 24 C104 24 102 48 72 62Z" transform="translate(-4 -4) rotate(8 72 44)"/></g><g class="ink"><circle cx="22" cy="34" r="2"/><circle cx="34" cy="34" r="2"/><circle cx="68" cy="38" r="2"/><circle cx="80" cy="38" r="2"/></g><path class="nofill" d="M24 42 q4 4 8 0 M70 46 q4 4 8 0"/></svg>`,
+    ornament: `<svg class="doodle sc-orn" viewBox="0 0 120 34" aria-hidden="true"><g class="nofill"><path d="M60 30 C44 20 40 8 50 6 C56 5 60 11 60 11 C60 11 64 5 70 6 C80 8 76 20 60 30Z"/><path d="M52 26 C40 28 30 24 18 26 C12 27 8 22 12 19 C16 16 21 21 17 23"/><path d="M68 26 C80 28 90 24 102 26 C108 27 112 22 108 19 C104 16 99 21 103 23"/></g></svg>`,
+  };
   const icon = (name) => `<div class="icon"><svg class="doodle" viewBox="0 0 60 60" aria-hidden="true">${ICONS[name] || ICONS.heart}</svg></div>`;
 
   /* ---------- floating hearts and stars ---------- */
@@ -207,7 +212,9 @@
     el.querySelector("img")?.addEventListener("error", () => el.remove(), { once: true });
   }
   const HERO = C.hero || {};
-  bgMedia($("#op-bg"), HERO.opening);
+  bgMedia($("#op-bg"), (C.mail || {}).photo || HERO.opening);
+  bgMedia($("#hero-bg"), HERO.opening);
+  $("#hero-title").textContent = HERO.title || "";
   bgMedia($("#end-bg"), HERO.ending);
   if (HERO.ending || HERO.endingTitle) {
     $("#end-title").textContent = HERO.endingTitle || "";
@@ -220,7 +227,6 @@
   $("#op-hint").textContent = O.hint;
   $("#op-l1").textContent = O.letterLine1;
   $("#op-l2").textContent = O.letterLine2;
-  $("#op-btn").textContent = O.button + " ↓";
   $("#op-a").innerHTML = charSVG("a");
   $("#op-b").innerHTML = charSVG("b");
   const env = $("#envelope");
@@ -233,9 +239,10 @@
     $("#op-hint").style.visibility = "hidden";
     if (hasMusic) { music.wanted = true; musicBtn.hidden = false; syncMusic(); }
     $("#main").hidden = false;
-    $("#op-btn").hidden = false;
     document.body.classList.remove("locked");
     observe();
+    // on to the title scene, like the video
+    setTimeout(() => $("#hero").scrollIntoView({ behavior: calm ? "auto" : "smooth" }), 1500);
   });
 
   /* ---------- character stage: walk, hug, kiss, speech bubbles ---------- */
@@ -314,11 +321,40 @@
   const SHADOWS = ["var(--pink)", "var(--butter)"]; // the two main colours; blue, mint and lilac stay as small accents
   const tilt = (i) => `--tilt:${[-1.5, 1.2, -0.8, 1.6][i % 4]}deg`;
 
-  $("#story").innerHTML = C.story.map((s, i) =>
-    `<button class="card chapter reveal" data-chapter="${i}" style="--c:${SHADOWS[i % 2]};${tilt(i)}">${icon(s.doodle)}
-      <span class="postmark" aria-hidden="true">No.<b>${i + 1}</b></span><span class="num">chapter ${i + 1}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p>
-      <span class="more">tap to read \u2192</span></button>`).join("");
-  $("#beginning").textContent = C.beginningMessage;
+  // a sideways carousel (used for the story and, later, the memories)
+  function carousel(track, dotsEl, nav) {
+    const slides = [...track.children];
+    dotsEl.innerHTML = slides.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("");
+    const dots = [...dotsEl.children], prev = $(".prev", nav), next = $(".next", nav);
+    // measured when used: the page is hidden behind the envelope until it is opened, so widths are 0 at the start
+    const cur = () => (track.clientWidth ? Math.round(track.scrollLeft / track.clientWidth) : 0);
+    const go = (i) => track.scrollTo({ left: Math.max(0, Math.min(slides.length - 1, i)) * track.clientWidth, behavior: calm ? "auto" : "smooth" });
+    const update = () => {
+      const idx = cur();
+      dots.forEach((d, n) => d.classList.toggle("on", n === idx));
+      prev.disabled = idx === 0; next.disabled = idx === slides.length - 1;
+    };
+    track.addEventListener("scroll", update, { passive: true });
+    new ResizeObserver(update).observe(track);
+    prev.onclick = () => go(cur() - 1); next.onclick = () => go(cur() + 1);
+    track.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") go(cur() + 1); if (e.key === "ArrowLeft") go(cur() - 1); });
+    dots.forEach((d, n) => (d.onclick = () => go(n)));
+    update();
+  }
+  const sidePhoto = (src, alt, cls) => src
+    ? `<figure class="sc-photo ${cls}">${isVideo(src)
+        ? `<video src="${esc(src)}" data-src="${esc(src)}" controls playsinline preload="metadata" aria-label="${esc(alt)}"></video>`
+        : `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" data-src="${esc(src)}">`}</figure>`
+    : `<div class="sc-photo-empty ${cls}">${DOODLES[cls === "l" ? "couple" : "hearts"]}</div>`;
+  const slideOf = (title, text, media, alt) => {
+    const m = [].concat(media || []);
+    return `<article class="sc-slide"><div class="sc-slide-in"><div class="sc-side">${sidePhoto(m[0], alt, "l")}</div>
+      <div class="sc-frame">${DOODLES.ornament}<h3>${esc(title)}</h3><p>${esc(text)}</p></div>
+      <div class="sc-side">${sidePhoto(m[1], alt, "r")}</div></div></article>`;
+  };
+  $("#story").innerHTML = C.story.map((s, i) => slideOf(s.title, s.text, s.media || s.photo, s.title)).join("") +
+    slideOf("A special message about our beginning", C.beginningMessage, (C.story[0] && (C.story[0].media || C.story[0].photo)) || [], "Us at the beginning");
+  carousel($("#story"), $("#story-dots"), $("#story-nav"));
 
   $("#timeline").innerHTML = C.timeline.map((t, i) =>
     `<div class="t-item reveal"><span class="t-date">${esc(t.date)}</span>
@@ -331,17 +367,6 @@
         <dl><dt>What happened</dt><dd>${esc(m.what)}</dd><dt>Why it was special</dt><dd>${esc(m.special)}</dd>
         <dt>Why I would relive it</dt><dd>${esc(m.relive)}</dd></dl></div>
     </div>`).join("");
-
-  // breathers: a big handwritten line between sections, with the two of them walking past
-  ["start", "days", "relive", "wrapped"].forEach((id, i) => {
-    const it = (C.interludes || [])[i];
-    if (!it || !(it.quote || it.media)) return;
-    $("#" + id).insertAdjacentHTML("afterend", `<div class="breather">
-      ${it.quote ? `<blockquote class="reveal">${esc(it.quote)}</blockquote>` : ""}
-      ${it.media && it.media.length ? `<figure class="polaroid reveal">${media(it, it.quote || "A moment of ours")}${it.caption ? `<figcaption>${esc(it.caption)}</figcaption>` : ""}</figure>` : ""}
-      <div class="walk-strip" aria-hidden="true"><div class="walkers"><span>${charSVG("a")}</span><i>\u2665</i><span>${charSVG("b")}</span></div></div>
-    </div>`);
-  });
 
   // a missing photo or video becomes a doodle placeholder that names the file to add
   function wireMedia(root) {
@@ -379,37 +404,6 @@
   });
   }
   wireMedia(document);
-
-  /* ---------- chapter pop-up ---------- */
-  const dlg = $("#chapter"), dlgBody = $("#chapter-body");
-  let chapter = 0;
-  function openChapter(i) {
-    chapter = (i + C.story.length) % C.story.length;
-    const s = C.story[chapter];
-    dlgBody.innerHTML = `${icon(s.doodle)}<span class="num">chapter ${chapter + 1} of ${C.story.length}</span>
-      <h3>${esc(s.title)}</h3>${s.media || s.photo ? `<figure class="polaroid">${media(s, s.title)}</figure>` : ""}<p>${esc(s.text)}</p>`;
-    wireMedia(dlgBody);
-    dlgBody.scrollTop = 0;
-    dlg.style.setProperty("--c", SHADOWS[chapter % 2]);
-    if (!dlg.open) { dlg.showModal(); document.body.classList.add("locked"); }
-  }
-  $("#story").addEventListener("click", (e) => {
-    const card = e.target.closest("[data-chapter]");
-    if (card) openChapter(+card.dataset.chapter);
-  });
-  dlg.addEventListener("click", (e) => {
-    const act = e.target.dataset.go;
-    if (e.target === dlg || act === "close") dlg.close();   // a tap on the dimmed backdrop lands on the dialog itself
-    else if (act) openChapter(chapter + +act);
-  });
-  dlg.addEventListener("close", () => {
-    document.body.classList.remove("locked");
-    dlgBody.querySelectorAll("video").forEach((v) => v.pause());
-  });
-  dlg.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowRight") openChapter(chapter + 1);
-    if (e.key === "ArrowLeft") openChapter(chapter - 1);
-  });
 
   const L = C.letter;
   $("#paper").innerHTML = `<span class="seal" aria-hidden="true">&hearts;</span><p>${esc(L.greeting)}</p>` +
