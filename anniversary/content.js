@@ -36,6 +36,14 @@ window.CONTENT = {
   // volume: 0 to 100.
   music: { file: "music/postcards.mp3", youtubeId: "DB7jsjt4Uec", volume: 60 },
 
+  // Full-screen photos behind the opening title and the last screen. A video also works: use a .mp4 path.
+  hero: {
+    opening: "photos/wa0039.jpg",
+    ending: "photos/wa0042.jpg",
+    endingTitle: "Happy 1 Year, My Love",
+    endingSubtitle: "Forever yours",
+  },
+
   opening: {
     title: "Happy 1 Year",
     hint: "tap the envelope",

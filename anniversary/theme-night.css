@@ -14,6 +14,7 @@
   --type: "Special Elite", "Courier New", monospace;
   --mono: "Share Tech Mono", "Courier New", monospace;
   --airmail: repeating-linear-gradient(135deg, #d6495f 0 14px, #f7efdc 14px 22px, #2f5fb3 22px 36px, #f7efdc 36px 44px);
+  --wrap-1: linear-gradient(165deg,#141a4a,#2a2460); --wrap-2: linear-gradient(165deg,#1b2a66,#0e1a45); --wrap-3: linear-gradient(165deg,#2f2262,#4b2b6e); --wrap-4: linear-gradient(165deg,#0f3050,#1a2058);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 body { background: var(--night-0); color: var(--cream); --line: #f1e7d0; }

@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#0b1030">
+<meta name="theme-color" content="#4a060d">
 <meta name="color-scheme" content="dark">
 <title>Our First Year</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&family=Nunito:wght@400;600;800&family=Share+Tech+Mono&family=Special+Elite&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&family=Nunito:wght@400;600;800&family=Share+Tech+Mono&family=Special+Elite&family=Great+Vibes&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="theme-night.css">
+<link rel="stylesheet" href="theme-red.css">
 </head>
 <body class="locked">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -22,6 +22,7 @@
 <button id="music" class="music" aria-label="Pause the song" hidden><span>&#9834;</span></button>
 
 <header id="opening">
+  <div class="hero-bg" id="op-bg" aria-hidden="true"></div>
   <h1 id="op-title"></h1>
   <p id="op-hint" class="hint"></p>
   <div class="op-row">
@@ -82,6 +83,10 @@
     <div class="stage-btns" data-stage="end">
       <button data-act="hug">Hug</button><button data-act="kiss">Kiss</button>
     </div>
+  </section>
+  <section id="ending" class="ending" aria-label="The end">
+    <div class="hero-bg" id="end-bg" aria-hidden="true"></div>
+    <div class="ending-text reveal"><h2 id="end-title"></h2><p id="end-sub"></p></div>
   </section>
   <footer>made with love, for you</footer>
 </main>

@@ -356,3 +356,13 @@ main > section:not(#start)::before { content: ""; position: absolute; top: 0; le
 .char.a .bubble::after { left: calc(var(--cw, 150px) / 2 - 6px); margin-left: 0; }
 .char.b .bubble::after { left: auto; right: calc(var(--cw, 150px) / 2 - 6px); margin-left: 0; }
 .music { width: 42px; height: 42px; right: 12px; bottom: 12px; }
+
+/* full-screen photos behind the opening and the ending */
+.hero-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--night-0, #0a0e2c); }
+.hero-bg img, .hero-bg video { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+.hero-bg::after { content: ""; position: absolute; inset: 0; background: var(--hero-overlay, linear-gradient(rgba(10,14,44,.55), rgba(10,14,44,.8))); }
+.ending { max-width: none; width: 100%; min-height: 100svh; padding: 0; margin: 0; display: grid; place-items: center; overflow: hidden; isolation: isolate; }
+.ending-text { text-align: center; padding: 0 20px; }
+.ending-text h2 { font-size: clamp(3.4rem, 14vw, 7rem); margin: 0; line-height: 1; }
+.ending-text h2::after { display: none; }
+.ending-text p { margin: 1rem 0 0; font-size: 1.3rem; letter-spacing: .12em; text-transform: uppercase; }
