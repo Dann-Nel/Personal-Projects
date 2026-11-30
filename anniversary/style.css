@@ -366,3 +366,39 @@ main > section:not(#start)::before { content: ""; position: absolute; top: 0; le
 .ending-text h2 { font-size: clamp(3.4rem, 14vw, 7rem); margin: 0; line-height: 1; }
 .ending-text h2::after { display: none; }
 .ending-text p { margin: 1rem 0 0; font-size: 1.3rem; letter-spacing: .12em; text-transform: uppercase; }
+
+/* vinyl record song player */
+.song { text-align: center; }
+.song-heading { font-family: var(--script, "Great Vibes", cursive); font-style: normal; font-weight: 400; font-size: clamp(2.8rem, 11vw, 4.4rem); line-height: 1.05;
+  text-align: right; margin: 0 auto .6rem; max-width: 540px; padding-right: 3%; rotate: -3deg; }
+.song-heading .squiggle { display: none; }
+.vinyl-stage { position: relative; width: min(100%, 540px); height: clamp(250px, 80vw, 400px); margin: 0 auto; cursor: pointer; }
+.record { position: absolute; left: -3%; top: 2%; width: 64%; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 20px 38px #000a, 0 0 0 1px #ffffff14; }
+.record::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from 35deg, transparent 0 18%, #ffffff1f 24%, transparent 31% 68%, #ffffff1a 74%, transparent 81%); }
+.disc { position: absolute; inset: 0; border-radius: 50%; animation: spin 3.8s linear infinite; animation-play-state: paused;
+  background: radial-gradient(circle at center, transparent 0 24%, #00000066 24.5% 25%, transparent 25.5%),
+    repeating-radial-gradient(circle at center, #0d0d0d 0 2px, #1c1c1c 2px 3px, #0a0a0a 3px 5px); }
+.song.playing .disc { animation-play-state: running; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.rlabel { position: absolute; inset: 36%; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px #1a1a1a, inset 0 0 0 5px #eee6dc; }
+.rlabel::after { content: ""; position: absolute; inset: 40%; border-radius: 50%; background: #111; box-shadow: 0 0 0 2px #00000033; }
+.vcard { position: absolute; right: 0; top: 24%; width: 67%; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: #181818; cursor: pointer;
+  box-shadow: 0 20px 40px #000b; font: inherit; color: #fff; text-align: left; }
+.vthumb { position: absolute; inset: 0; background: #2a2a2a center / cover no-repeat; filter: saturate(1.05) contrast(1.03); }
+.vtop { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px 16px; background: linear-gradient(#000c, transparent); }
+.vav { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #fff3e6; color: #7a0d17; display: grid; place-items: center; font-size: .85rem; }
+.vtext { display: grid; line-height: 1.2; min-width: 0; }
+.vtitle { font: 700 .82rem var(--body, "Nunito", sans-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vsub { font: normal .7rem var(--body, "Nunito", sans-serif); opacity: .8; }
+.vplay { position: absolute; left: 50%; top: 50%; width: 17%; aspect-ratio: 1.42; translate: -50% -50%; background: #e0192e; border-radius: 14px / 30%; box-shadow: 0 4px 14px #0008; transition: opacity .2s ease, scale .15s var(--ease-out, ease); }
+.vplay::before { content: ""; position: absolute; inset: 0; margin: auto; width: 32%; aspect-ratio: 1; background: #fff; clip-path: polygon(14% 0, 100% 50%, 14% 100%); }
+.song.playing .vplay { opacity: .55; }
+.song.playing .vplay::before { width: 30%; clip-path: polygon(0 0, 34% 0, 34% 100%, 0 100%, 0 0, 66% 0, 100% 0, 100% 100%, 66% 100%, 66% 0); }
+.vcard:active .vplay { scale: .94; }
+.vbar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #ffffff33; }
+.vbar i { display: block; height: 100%; background: #e0192e; transform-origin: left; transform: scaleX(0); }
+.notes { position: absolute; right: 2%; bottom: 4%; font-size: 2.1rem; letter-spacing: .15em; color: var(--cream, #fff3e6); opacity: .9; text-shadow: 0 2px 10px #0008; }
+.song.playing .notes { animation: bob 1.4s ease-in-out infinite; }
+.song-hint { margin: .4rem 0 0; font: 600 .95rem var(--serif, Georgia, serif); letter-spacing: .2em; text-transform: uppercase; opacity: .85; }
+@media (prefers-reduced-motion: reduce) { .disc { animation: none; } .song.playing .notes { animation: none; } }

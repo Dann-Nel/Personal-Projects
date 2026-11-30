@@ -84,6 +84,20 @@
       <button data-act="hug">Hug</button><button data-act="kiss">Kiss</button>
     </div>
   </section>
+  <section id="song" class="song" aria-label="Our song">
+    <h2 class="song-heading" id="song-heading"></h2>
+    <div class="vinyl-stage reveal" id="vinyl">
+      <div class="record" aria-hidden="true"><div class="disc"><span class="rlabel"></span></div></div>
+      <button class="vcard" id="vcard" type="button" aria-pressed="false" aria-label="Play or pause our song">
+        <span class="vthumb"></span>
+        <span class="vtop"><span class="vav">&#9834;</span><span class="vtext"><b class="vtitle"></b><i class="vsub"></i></span></span>
+        <span class="vplay" aria-hidden="true"></span>
+        <span class="vbar"><i></i></span>
+      </button>
+      <span class="notes" aria-hidden="true">&#9835; &#9834;</span>
+    </div>
+    <p class="song-hint" id="song-hint">Click here to play</p>
+  </section>
   <section id="ending" class="ending" aria-label="The end">
     <div class="hero-bg" id="end-bg" aria-hidden="true"></div>
     <div class="ending-text reveal"><h2 id="end-title"></h2><p id="end-sub"></p></div>

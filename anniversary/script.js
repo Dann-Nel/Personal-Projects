@@ -117,6 +117,7 @@
     musicBtn.classList.toggle("off", !music.wanted);
     musicBtn.classList.toggle("playing", on);
     musicBtn.setAttribute("aria-label", music.wanted ? "Pause the song" : "Play the song");
+    document.dispatchEvent(new CustomEvent("musicstate", { detail: { on } }));
     if (!music.ready) return;
     if (on) music.play(); else music.pause();
   }
@@ -147,6 +148,7 @@
       // a song file in the site folder is the most reliable option; YouTube is the fallback
       const audio = new Audio(C.music.file);
       audio.loop = true;
+      music.audio = audio;
       audio.volume = volume / 100;
       audio.addEventListener("error", () => { music.ready = false; useYouTube(); }, { once: true });
       Object.assign(music, { ready: true, pause: () => audio.pause(),
@@ -165,6 +167,34 @@
       else music.timer = setTimeout(() => { music.held = false; syncMusic(); }, 350);
     };
     for (const ev of ["play", "pause", "ended"]) document.addEventListener(ev, videoChange, true);
+  }
+
+  /* ---------- vinyl record song player ---------- */
+  const V = C.vinyl, song = $("#song");
+  if (!V || !hasMusic) song.remove();
+  else {
+    $("#song-heading").textContent = V.heading || "This song reminds me of you";
+    if (V.photo) $(".vthumb", song).style.backgroundImage = `url(${JSON.stringify(V.photo)})`;
+    $(".vtitle", song).textContent = V.title || "";
+    $(".vsub", song).textContent = V.subtitle || "";
+    const bar = $(".vbar i", song), hint = $("#song-hint"), card = $("#vcard");
+    let raf = 0;
+    const tick = () => {
+      const a = music.audio;
+      if (a && a.duration) bar.style.transform = `scaleX(${a.currentTime / a.duration})`;
+      raf = requestAnimationFrame(tick);
+    };
+    document.addEventListener("musicstate", (e) => {
+      const on = e.detail.on;
+      song.classList.toggle("playing", on);
+      card.setAttribute("aria-pressed", on);
+      hint.textContent = on ? "Click here to pause" : "Click here to play";
+      cancelAnimationFrame(raf);
+      if (on) tick();
+    });
+    // tapping the record or the card plays and pauses the same song as the round button
+    $("#vinyl").addEventListener("click", (e) => { if (e.target !== card && !card.contains(e.target)) musicBtn.click(); });
+    card.addEventListener("click", () => musicBtn.click());
   }
 
   /* ---------- full-screen photos ---------- */

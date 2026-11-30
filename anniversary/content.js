@@ -44,6 +44,15 @@ window.CONTENT = {
     endingSubtitle: "Forever yours",
   },
 
+  // The record player near the end. It plays and pauses the background song.
+  // photo is the picture on the player card (any photo you like).
+  vinyl: {
+    heading: "This song reminds me of you",
+    title: "James Blunt - Postcards",
+    subtitle: "Our song",
+    photo: "photos/wa0047.jpg",
+  },
+
   opening: {
     title: "Happy 1 Year",
     hint: "tap the envelope",
