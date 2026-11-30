@@ -372,13 +372,22 @@
   }).join("");
   $("#wall-d1").innerHTML = DOODLES.pin; $("#wall-d2").innerHTML = DOODLES.hearts; $("#wall-d3").innerHTML = DOODLES.couple;
 
-  $("#memories").innerHTML = C.relive.map((m, i) =>
-    `<div class="memory reveal">
-      <figure class="polaroid" style="rotate:${i % 2 ? 2 : -2}deg">${media(m, m.title)}<figcaption>${esc(m.date)}</figcaption></figure>
-      <div class="card">${icon(m.doodle)}<h3>${esc(m.title)}</h3><span class="m-date">${esc(m.date)}</span>
-        <dl><dt>What happened</dt><dd>${esc(m.what)}</dd><dt>Why it was special</dt><dd>${esc(m.special)}</dd>
-        <dt>Why I would relive it</dt><dd>${esc(m.relive)}</dd></dl></div>
-    </div>`).join("");
+  // film strips: two photos in a strip, a caption above and below, and a "Click" note for the full story
+  const frameOf = (src, alt) => `<span class="fs-frame">${isVideo(src)
+    ? `<video src="${esc(src)}#t=0.1" data-src="${esc(src)}" muted playsinline preload="metadata" aria-label="${esc(alt)}"></video>`
+    : `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" data-src="${esc(src)}">`}</span>`;
+  const NOTE_ICON = `<svg class="doodle fs-note" viewBox="0 0 44 54" aria-hidden="true"><g class="nofill"><path d="M8 6 H34 L38 12 V48 H8Z"/><path d="M14 20 H32 M14 27 H32 M14 34 H26"/></g><path d="M31 42 c-2 -3 -6 -1 -4 2 l4 4 l4 -4 c2 -3 -2 -5 -4 -2z" fill="#ff9fb0" stroke="none"/></svg>`;
+  const memText = (m) => `What happened\n${m.what}\n\nWhy it was special\n${m.special}\n\nWhy I would relive it\n${m.relive}`;
+  $("#memories").innerHTML = C.relive.map((m, i) => {
+    const ms = mediaOf(m).slice(0, 2);
+    return `<article class="sc-slide"><div class="fs-in">
+      <span class="fs-deco l">${DOODLES.hearts}</span><span class="fs-deco r">${DOODLES.couple}</span>
+      <h3 class="fs-cap">${esc(m.title)}</h3>
+      <button class="fs-strip n${ms.length}" data-i="${i}" aria-label="${esc(m.title)}: open the photos and the story"><span class="fs-frames">${ms.map((s) => frameOf(s, m.title)).join("")}</span></button>
+      <p class="fs-sub">${DOODLES.ornament}<span>${esc(m.date)}</span></p>
+      <button class="fs-click" data-i="${i}">${NOTE_ICON}<b>Click</b></button></div></article>`;
+  }).join("");
+  carousel($("#memories"), $("#mem-dots"), $("#mem-nav"));
 
   // a missing photo or video becomes a doodle placeholder that names the file to add
   function wireMedia(root) {
@@ -443,6 +452,11 @@
   dlg.addEventListener("keydown", (e) => {
     if (e.key === "ArrowRight") openViewer(vList, vIdx + 1);
     if (e.key === "ArrowLeft") openViewer(vList, vIdx - 1);
+  });
+  const memItems = C.relive.map((m) => ({ title: m.title, sub: m.date, media: mediaOf(m), text: memText(m) }));
+  $("#memories").addEventListener("click", (e) => {
+    const t = e.target.closest("[data-i]");
+    if (t) openViewer(memItems, +t.dataset.i);
   });
   const wallItems = C.timeline.map((t) => ({ title: t.caption, sub: t.date, media: mediaOf(t), stamp: filmStamp(t.date) }));
   $("#timeline").addEventListener("click", (e) => {
