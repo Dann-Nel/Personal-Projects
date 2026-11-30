@@ -158,6 +158,8 @@ window.CONTENT = {
 
   // ---------- Final love letter ----------
   letter: {
+    // photo for the taped polaroid beside the letter (a photo or a video)
+    photo: "photos/wa0051.jpg",
     greeting: "My love,",
     parts: [
       { heading: "Thank you for our first year", text: "Thank him for the year, and tell him what this year has meant to you." },

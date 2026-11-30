@@ -465,9 +465,13 @@
   });
 
   const L = C.letter;
-  $("#paper").innerHTML = `<span class="seal" aria-hidden="true">&hearts;</span><p>${esc(L.greeting)}</p>` +
+  $("#paper").innerHTML = `<p class="greet">${esc(L.greeting)}</p>` +
     L.parts.map((p) => `<h3>${esc(p.heading)}</h3><p>${esc(p.text)}</p>`).join("") +
     `<p class="sign">${esc(L.signOff)}<br>${esc(C.yourName)}</p>`;
+  const lp = [].concat(L.photo || []);
+  $("#letter-photo").innerHTML = lp[0] ? `<span class="tape" aria-hidden="true"></span><span class="sc-taped-img">${thumbOf(lp[0], "A photo for the letter")}</span>` : "";
+  if (!lp[0]) $("#letter-photo").remove();
+  $("#letter-doodle").innerHTML = DOODLES.couple;
   $("#final").textContent = L.finalMessage;
 
   document.querySelectorAll("h2").forEach((h) => h.insertAdjacentHTML("beforeend",

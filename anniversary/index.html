@@ -70,8 +70,8 @@
     <div class="sc-nav" id="mem-nav"><button class="sc-arrow prev" aria-label="Previous">&#8249;</button><span class="sc-dots" id="mem-dots"></span><button class="sc-arrow next" aria-label="Next">&#8250;</button></div>
   </section>
 
-  <section id="wrapped">
-    <h2>Our relationship, wrapped</h2>
+  <section id="wrapped" class="scene wrapped-scene">
+    <h2 class="scene-title">Our relationship, wrapped</h2>
     <div class="wrap" id="wrap">
       <div class="wrap-bars" id="wrap-bars"></div>
       <div class="wrap-slides" id="wrap-slides"></div>
@@ -81,16 +81,23 @@
     <p class="hint">tap the card to go on</p>
   </section>
 
-  <section id="letter">
-    <h2>A letter for you</h2>
-    <article class="paper" id="paper"></article>
+  <section id="letter" class="scene letter-scene">
+    <h2 class="scene-title">A letter for you</h2>
+    <div class="sc-letter reveal">
+      <div class="sc-sheet sc-sheet-a">
+        <i class="hearts-row" aria-hidden="true">&#9829; &#9829; &#9829; &#9829;</i>
+        <figure class="sc-taped" id="letter-photo"></figure>
+        <span class="sc-letter-doodle" id="letter-doodle" aria-hidden="true"></span>
+      </div>
+      <article class="sc-sheet sc-sheet-b" id="paper"></article>
+    </div>
     <p class="final" id="final"></p>
     <div class="stage" id="stage-end"></div>
     <div class="stage-btns" data-stage="end">
       <button data-act="hug">Hug</button><button data-act="kiss">Kiss</button>
     </div>
   </section>
-  <section id="song" class="song" aria-label="Our song">
+  <section id="song" class="scene song" aria-label="Our song">
     <h2 class="song-heading" id="song-heading"></h2>
     <div class="vinyl-stage reveal" id="vinyl">
       <div class="record" aria-hidden="true"><div class="disc"><span class="rlabel"></span></div></div>
