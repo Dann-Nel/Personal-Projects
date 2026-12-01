@@ -26,8 +26,8 @@ window.CONTENT = {
   //   sprout:    true or false (a little heart growing from the head)
   //   height:    1 is normal, 1.1 is a bit taller, 0.92 a bit shorter
   characters: {
-    a: { face: "photos/face-her-night.webp", outfit: "dress", faceY: 0.4599, color: "#ffc2d1", hair: "long", hairColor: "#1d1a22", glasses: false, beard: false, bow: false, sprout: false, height: 1 },
-    b: { face: "photos/face-him-night.webp", outfit: "tee", faceY: 0.4599, color: "#bde0fe", hair: "short", hairColor: "#6b4a3a", glasses: true, beard: true, bow: false, sprout: false, height: 1.12 },
+    a: { face: "photos/face-her-night.webp", outfit: "dress", faceY: 0.4958, color: "#ffc2d1", hair: "long", hairColor: "#1d1a22", glasses: false, beard: false, bow: false, sprout: false, height: 1 },
+    b: { face: "photos/face-him-night.webp", outfit: "tee", faceY: 0.4958, color: "#bde0fe", hair: "short", hairColor: "#6b4a3a", glasses: true, beard: true, bow: false, sprout: false, height: 1.12 },
   },
 
   // Background song. It starts when the envelope is opened and pauses while a video plays.
