@@ -479,7 +479,7 @@
 
   const L = C.letter;
   $("#paper").innerHTML = `<p class="greet">${esc(L.greeting)}</p>` +
-    L.parts.map((p) => `<h3>${esc(p.heading)}</h3><p>${esc(p.text)}</p>`).join("") +
+    L.parts.map((p) => `${p.heading ? `<h3>${esc(p.heading)}</h3>` : ""}<p>${esc(p.text)}</p>`).join("") +
     `<p class="sign">${esc(L.signOff)}<br>${esc(C.yourName)}</p>`;
   const lp = [].concat(L.photo || []);
   $("#letter-photo").innerHTML = lp[0] ? `<span class="tape" aria-hidden="true"></span><span class="sc-taped-img">${thumbOf(lp[0], "A photo for the letter")}</span>` : "";
