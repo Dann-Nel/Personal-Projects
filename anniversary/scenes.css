@@ -174,3 +174,12 @@ main > .scene::before { display: none; }
 .fs-strip { transition: rotate .3s var(--ease-out, ease), scale .16s var(--ease-out, ease); }
 .fs-strip:active { scale: .985; }
 @media (prefers-reduced-motion: reduce) { .sc-pol { transition: opacity .3s ease; } .sc-pol:hover { scale: 1; } }
+
+/* hover answers for the round controls (pointer devices only) */
+@media (hover: hover) and (pointer: fine) {
+  .sc-arrow:not(:disabled):hover { background-color: #ffffff2e; }
+  .media-arrow:hover { background-color: #fff; }
+  .music:hover { background-color: var(--cream, var(--butter)); }
+}
+/* no orphan words in running text */
+p, .hint, blockquote { text-wrap: pretty; }
