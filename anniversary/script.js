@@ -518,13 +518,19 @@
   $("#wrap-slides").innerHTML = slides.map((s) => `<div class="slide" style="--bg:${s.bg}">${s.html}</div>`).join("");
   $("#wrap-bars").innerHTML = slides.map(() => "<i></i>").join("");
   const slideEls = [...document.querySelectorAll(".slide")], bars = [...document.querySelectorAll("#wrap-bars i")];
-  let cur = -1;
+  let cur = -1, shown = false;
   function show(i, dir = 1) {
     // dir: 1 going forward, -1 going back, so the words arrive from the side you are heading to
     $("#wrap-slides").style.setProperty("--d", dir);
     cur = (i + slides.length) % slides.length;
     slideEls.forEach((s, n) => s.classList.toggle("on", n === cur));
     bars.forEach((b, n) => b.classList.toggle("on", n <= cur));
+    if (shown) {
+      const c = slideEls[cur].cloneNode(true);
+      c.querySelectorAll("[data-count]").forEach((el) => (el.textContent = el.dataset.count));
+      $("#wrap-live").textContent = `Card ${cur + 1} of ${slides.length}: ${c.textContent.replace(/\s+/g, " ").trim()}`;
+    }
+    shown = true;
     slideEls[cur].querySelectorAll("[data-count]").forEach((el) => {
       const to = +el.dataset.count, t0 = performance.now();
       if (calm) return void (el.textContent = to);

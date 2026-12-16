@@ -1,7 +1,6 @@
 /* =====================================================================
    RED SCRAPBOOK: deep red, cream script titles, framed notes, polaroids
-   To go back to the navy Night Postcards look, change theme-red.css to
-   theme-night.css in index.html. (Both files load after style.css.)
+   Loads after style.css.
    ===================================================================== */
 :root {
   color-scheme: dark;
