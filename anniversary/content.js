@@ -104,7 +104,7 @@ window.CONTENT = {
   // Set each date (for example "March 2026") and change any caption.
   timeline: [
     { date: "13 December 2025", caption: "First photos together", media: ["photos/wa0032.jpg", "photos/wa0033.jpg"] },
-    { date: "Add the month", caption: "A sunny afternoon", media: ["photos/wa0034.jpg", "photos/wa0037.jpg"] },
+    { date: "6 June 2026", caption: "A sunny afternoon", media: ["photos/wa0034.jpg", "photos/wa0037.jpg"] },
     { date: "Add the month", caption: "Out in the fresh air", media: ["photos/wa0035.jpg"] },
     { date: "Add the month", caption: "Mountains and big skies", media: ["photos/wa0036.jpg"] },
     { date: "Add the month", caption: "Sunset with the dog", media: ["photos/wa0038.jpg"] },
