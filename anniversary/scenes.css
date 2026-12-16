@@ -163,3 +163,6 @@ main > .scene::before { display: none; }
 @media (hover: hover) and (pointer: fine) { .sc-camera:hover .cam-body { rotate: 3deg; } }
 .cam-body { transition: rotate .3s var(--ease-out, ease); }
 .sc-camera:active { scale: .98; }
+
+/* wrapped card: scene is a centred flex column, so give the card a real width */
+.wrapped-scene .wrap { width: min(380px, 100%); flex: none; }

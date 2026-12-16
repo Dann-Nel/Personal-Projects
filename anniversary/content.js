@@ -8,12 +8,12 @@
    Videos should be .mp4 so they play on every phone.
    ===================================================================== */
 window.CONTENT = {
-  yourName: "Me",
-  partnerName: "My Love",
-  startDate: "2025-12-01", // the day you became a couple, as YEAR-MONTH-DAY. CHANGE THIS to your real date.
+  yourName: "Jolinda",
+  partnerName: "Daniel",
+  startDate: "2025-12-16", // the day you became a couple, as YEAR-MONTH-DAY. CHANGE THIS to your real date.
 
   // The two doodle characters. "a" is you, "b" is him. Make them look like the two of you:
-  //   face:      a head cut-out with a see-through background, for example "photos/face-her-2.webp", shown instead of the drawn face.
+  //   face:      a head cut-out with a see-through background, for example "photos/face-her-3.webp", shown instead of the drawn face.
   //              Remove the face line to go back to the drawn face and the hair, glasses and beard options below.
   //   faceY:     where the eye line sits in the cut-out, 0 (top) to 1 (bottom). Keep 0.4599 for the supplied cut-outs.
   //   outfit:    "dress" or "tee", for the stickman body that goes under a face photo
@@ -26,8 +26,8 @@ window.CONTENT = {
   //   sprout:    true or false (a little heart growing from the head)
   //   height:    1 is normal, 1.1 is a bit taller, 0.92 a bit shorter
   characters: {
-    a: { face: "photos/face-her-2.webp", outfit: "dress", faceY: 0.4958, color: "#ffc2d1", hair: "long", hairColor: "#1d1a22", glasses: false, beard: false, bow: false, sprout: false, height: 1 },
-    b: { face: "photos/face-him-2.webp", outfit: "tee", faceY: 0.4958, color: "#bde0fe", hair: "short", hairColor: "#6b4a3a", glasses: true, beard: true, bow: false, sprout: false, height: 1.12 },
+    a: { face: "photos/face-her-2.webp", outfit: "dress", faceY: 0.5435, color: "#ffc2d1", hair: "long", hairColor: "#1d1a22", glasses: false, beard: false, bow: false, sprout: false, height: 1 },
+    b: { face: "photos/face-him-3.webp", outfit: "tee", faceY: 0.5435, color: "#bde0fe", hair: "short", hairColor: "#6b4a3a", glasses: true, beard: true, bow: false, sprout: false, height: 1.12 },
   },
 
   // Background song. It starts when the envelope is opened and pauses while a video plays.
@@ -75,18 +75,18 @@ window.CONTENT = {
   // Each chapter is a card he can tap to open and read in full, so write as much as you like.
   // A chapter can also show photos and videos when opened: add  media: ["photos/a.jpg", "photos/b.mp4"]
   story: [
-    { title: "How we met", doodle: "star", media: ["photos/wa0030.jpg", "photos/wa0031.jpg"], text: "Write how you met here. Where were you? What was the day like?" },
-    { title: "First photos together", doodle: "camera", media: ["photos/wa0032.jpg", "photos/wa0033.jpg"], text: "Our first photos together. Tell the story behind them: where you were, what the day was for, and how it felt to finally have a picture of the two of you." },
-    { title: "Our first conversation", doodle: "chat", text: "What did you talk about? Who spoke first?" },
-    { title: "Our first impressions", doodle: "sun", text: "What you thought of him, and what he thought of you." },
-    { title: "How we started talking", doodle: "moon", text: "The messages, the late nights, the moment it became every day." },
-    { title: "Our first date", doodle: "cup", text: "Where you went, what you wore, what you remember most." },
-    { title: "Our first kiss", doodle: "heart", text: "Where it happened and how it felt." },
-    { title: "When we became official", doodle: "flower", text: "The day you became a couple and how it happened." },
-    { title: "When I realised I loved you", doodle: "heart", text: "The exact moment you knew." },
+    { title: "How we met", doodle: "star", media: ["photos/wa0030.jpg", "photos/wa0031.jpg"], text: "We met at homecell, and little did I know that by the second time I saw you, I would already be falling in love with you." },
+    { title: "First photos together", doodle: "camera", media: ["photos/wa0032.jpg", "photos/wa0033.jpg"], text: "13 December 2025\n\nOur first wedding together, our first photos and one of my favourite memories. We hadn’t known each other long, but I already loved you so deeply. Watching you be there for your friend, then ending the day watching a movie with your parents, made it all so special." },
+    { title: "Our first conversation", doodle: "chat", text: "From homecell to bonding over sushi and animals, and you somehow thinking I wasn’t a white girl. I’ll never forget how naturally we connected. Then came our first date: Panarottis and Spur, on the day the Bokke played. Even then, you made sure I wouldn’t miss the Springboks game. Little things like that made you special to me from the very beginning." },
+    { title: "Our first impressions", doodle: "sun", text: "I remember how you recalled the little things I’d shared at homecell. I immediately noticed how attentively you listened and how you made me feel seen and heard. Your first impression of me was how deeply I loved people. It’s beautiful that those were the very first things we noticed and appreciated about each other." },
+    { title: "How we started talking", doodle: "moon", text: "I remember how quickly you became the person I wanted to tell everything to. Those late nights while I audited books, you staying up with me until 1 am, encouraging me and bringing me butterscotch latte just to make my nights a little easier. I remember feeling so cared for, so excited to hear from you, and never wanting our conversations to end. We spoke all day, every day, and somehow, I still couldn’t get enough of you. I still can’t." },
+    { title: "Our first date", doodle: "cup", text: "Our first date at Panarottis, which eventually turned into Spur because we couldn’t hear the Bokke game. I’ll never forget how you suggested we move during halftime just so I wouldn’t miss it. Between our deep conversations, sharing things we hadn’t necessarily shared with anyone else, and your very serious concern about whether I had 10 or 11 toes, I remember feeling so comfortable with you. I went home that evening knowing there was something about you I didn’t want to stop discovering." },
+    { title: "Our first kiss", doodle: "heart", text: "I’ll always remember our little car dates, sharing McDonald’s at the park and finding excuses to spend a little longer together. I remember looking into your eyes and asking, “What’s with those eyes?” You smiled and said, “These are my in love eyes.” And that night, we shared our first kiss. I remember the butterflies, the warmth and how close I felt to you. It felt like all the little moments that had brought us together had led to that one. I didn’t know all the beautiful things still waiting for us, but I knew I wanted to keep discovering life with you. And one year later, I still feel that same excitement when I look at you. I look at you with in love eyes." },
+    { title: "When we became official", doodle: "flower", text: "16 December 2025\n\nOur little picnic, sushi, and an unexpected rainstorm that had us eating in the car instead. On the way home, you looked at me and said, “I want to ask you something, but I don’t have flowers.” I remember laughing and asking why you needed flowers to ask me anything. And then, just like you, you got straight to the point: “Will you be my girlfriend?” And I said yes. No grand gestures, no elaborate plans, just you, me and the beginning of us. I wouldn’t change a single thing about how you asked me. And here we are, exactly one year later. One year of choosing each other, growing together and making memories I wish I could bottle up forever. My favourite yes, and my favourite year of us." },
+    { title: "When I realised I loved you", doodle: "heart", text: "I remember the day you called me, prayed for me and over me, and then told me you loved me. And when I said it back, it felt as though my heart had been waiting for that exact moment. There was no hesitation, no fear, no need to think twice. I just wanted you to know that I loved you too. Even though we hadn’t known each other for very long, loving you felt familiar, like something my heart had already made room for. And ever since, that love has only grown deeper, in ways I didn’t even know were possible." },
   ],
   beginningMessage: "A special message about your beginning goes here. Tell him what that start means to you now.",
-  storyBubbles: [["a", "hi."], ["b", "hi :)"], ["a", "so... coffee?"], ["b", "thought you'd never ask"]],
+  storyBubbles: [["b", "hi."], ["a", "hi :)"], ["b", "so... coffee?"], ["a", "thought you'd never ask"]],
 
   // ---------- Big lines between sections ----------
   // One for each gap, in order: after the story, after the timeline, after the memories, after wrapped.
@@ -103,7 +103,7 @@ window.CONTENT = {
   // The photos are in the order they were sent, which may not be the order they happened.
   // Set each date (for example "March 2026") and change any caption.
   timeline: [
-    { date: "Add the month", caption: "First photos together", media: ["photos/wa0032.jpg", "photos/wa0033.jpg"] },
+    { date: "13 December 2025", caption: "First photos together", media: ["photos/wa0032.jpg", "photos/wa0033.jpg"] },
     { date: "Add the month", caption: "A sunny afternoon", media: ["photos/wa0034.jpg", "photos/wa0037.jpg"] },
     { date: "Add the month", caption: "Out in the fresh air", media: ["photos/wa0035.jpg"] },
     { date: "Add the month", caption: "Mountains and big skies", media: ["photos/wa0036.jpg"] },

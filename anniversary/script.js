@@ -302,7 +302,7 @@
   const isVideo = (src) => /\.(mp4|webm|m4v|mov|ogv)$/i.test(src);
   // a film-style date for a photo: "March 2026" becomes "'26 03"; anything else shows no stamp
   function filmStamp(date) {
-    const m = /^([A-Za-z]{3,})\.?\s+(\d{4})$/.exec(String(date).trim());
+    const m = /^(?:\d{1,2}\s+)?([A-Za-z]{3,})\.?\s+(\d{4})$/.exec(String(date).trim());
     const i = m ? ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(m[1].slice(0, 3).toLowerCase()) : -1;
     return i < 0 ? "" : `\u2019${m[2].slice(2)} ${String(i + 1).padStart(2, "0")}`;
   }
