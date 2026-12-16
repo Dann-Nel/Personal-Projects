@@ -168,8 +168,9 @@ main > .scene::before { display: none; }
 .wrapped-scene .wrap { width: min(380px, 100%); flex: none; }
 
 /* press + hover feedback polish */
-.sc-pol { transition: scale .2s var(--ease-out, ease), rotate .25s var(--ease-out, ease); }
+.sc-pol { transition: opacity .5s var(--ease-out), transform .6s var(--ease-out), scale .2s var(--ease-out, ease), rotate .25s var(--ease-out, ease); }
 .sc-arrow { transition: scale .16s var(--ease-out, ease), background-color .16s ease, opacity .2s ease; }
 .sc-arrow:not(:disabled):active { scale: .94; }
 .fs-strip { transition: rotate .3s var(--ease-out, ease), scale .16s var(--ease-out, ease); }
 .fs-strip:active { scale: .985; }
+@media (prefers-reduced-motion: reduce) { .sc-pol { transition: opacity .3s ease; } .sc-pol:hover { scale: 1; } }
