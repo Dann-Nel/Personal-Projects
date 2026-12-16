@@ -109,7 +109,7 @@ window.CONTENT = {
     { date: "28 June 2026", caption: "Mountains and big skies", media: ["photos/wa0036.jpg"] },
     { date: "9 January 2026", caption: "Sunset with the dog", media: ["photos/wa0038.jpg"] },
     { date: "14 March 2026", caption: "A night out", media: ["photos/wa0039.jpg"] },
-    { date: "Add the month", caption: "Matching reds", media: ["photos/wa0041.jpg"] },
+    { date: "26 April 2026", caption: "Matching reds", media: ["photos/wa0041.jpg"] },
     { date: "1–2 October 2026", caption: "Green jumper days", media: ["photos/wa0042.jpg", "photos/wa0045.jpg"] },
     { date: "7 July 2026", caption: "Silly us", media: ["photos/wa0043.jpg", "photos/wa0046.jpg"] },
     { date: "3 October 2026", caption: "All dressed up", media: ["photos/wa0044.jpg"] },
