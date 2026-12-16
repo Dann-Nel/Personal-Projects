@@ -211,6 +211,7 @@
       ? `<video src="${esc(src)}" data-bg autoplay muted loop playsinline preload="auto"></video>`
       : `<img src="${esc(src)}" alt="" decoding="async">`;
     el.querySelector("img")?.addEventListener("error", () => el.remove(), { once: true });
+    if (calm) el.querySelectorAll("video[data-bg]").forEach((v) => { v.removeAttribute("autoplay"); v.pause(); });
   }
   const HERO = C.hero || {};
   bgMedia($("#op-bg"), (C.mail || {}).photo || HERO.opening);

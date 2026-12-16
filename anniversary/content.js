@@ -86,7 +86,7 @@ window.CONTENT = {
     { title: "When I realised I loved you", doodle: "heart", text: "I remember the day you called me, prayed for me and over me, and then told me you loved me. And when I said it back, it felt as though my heart had been waiting for that exact moment. There was no hesitation, no fear, no need to think twice. I just wanted you to know that I loved you too. Even though we hadn’t known each other for very long, loving you felt familiar, like something my heart had already made room for. And ever since, that love has only grown deeper, in ways I didn’t even know were possible." },
   ],
   beginningMessage: "A special message about your beginning goes here. Tell him what that start means to you now.",
-  storyBubbles: [["b", "hi."], ["a", "hi :)"], ["b", "so... coffee?"], ["a", "thought you'd never ask"]],
+  storyBubbles: [["b", "hi."], ["a", "hi :)"], ["b", "so… coffee?"], ["a", "thought you'd never ask"]],
 
   // ---------- Big lines between sections ----------
   // One for each gap, in order: after the story, after the timeline, after the memories, after wrapped.
