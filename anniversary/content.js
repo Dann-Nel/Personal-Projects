@@ -26,7 +26,7 @@ window.CONTENT = {
   //   sprout:    true or false (a little heart growing from the head)
   //   height:    1 is normal, 1.1 is a bit taller, 0.92 a bit shorter
   characters: {
-    a: { face: "photos/face-her-2.webp", outfit: "dress", faceY: 0.5435, color: "#ffc2d1", hair: "long", hairColor: "#1d1a22", glasses: false, beard: false, bow: false, sprout: false, height: 1 },
+    a: { face: "photos/face-her-3.webp", outfit: "dress", faceY: 0.5435, color: "#ffc2d1", hair: "long", hairColor: "#1d1a22", glasses: false, beard: false, bow: false, sprout: false, height: 1 },
     b: { face: "photos/face-him-3.webp", outfit: "tee", faceY: 0.5435, color: "#bde0fe", hair: "short", hairColor: "#6b4a3a", glasses: true, beard: true, bow: false, sprout: false, height: 1.12 },
   },
 
