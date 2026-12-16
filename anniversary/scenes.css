@@ -166,3 +166,10 @@ main > .scene::before { display: none; }
 
 /* wrapped card: scene is a centred flex column, so give the card a real width */
 .wrapped-scene .wrap { width: min(380px, 100%); flex: none; }
+
+/* press + hover feedback polish */
+.sc-pol { transition: scale .2s var(--ease-out, ease), rotate .25s var(--ease-out, ease); }
+.sc-arrow { transition: scale .16s var(--ease-out, ease), background-color .16s ease, opacity .2s ease; }
+.sc-arrow:not(:disabled):active { scale: .94; }
+.fs-strip { transition: rotate .3s var(--ease-out, ease), scale .16s var(--ease-out, ease); }
+.fs-strip:active { scale: .985; }
