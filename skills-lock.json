@@ -378,13 +378,6 @@
       "source": "OpenMontageInc/OpenMontage",
       "sourceType": "github"
     },
-    "benchmark": {
-      "commit": "794513ac4b188d2bca645a9e44e258c89c8ba92e",
-      "computedHash": "448c26bc545cd09934c14ac58e147f1473d37d00f743c72ed8b97eb967967fe4",
-      "skillPath": "skills/benchmark/SKILL.md",
-      "source": "affaan-m/ECC",
-      "sourceType": "github"
-    },
     "benchmark-methodology": {
       "commit": "794513ac4b188d2bca645a9e44e258c89c8ba92e",
       "computedHash": "e2aaa38c4765074535966e6befac4cc82b5e94598bb7f5210f4b63b610643ed3",
@@ -2094,10 +2087,10 @@
       "sourceType": "github"
     },
     "handoff": {
-      "commit": "4ebfa1701b4ef9b518186d4ff001fef88a9e01cd",
-      "computedHash": "47d7554158445b2469fed73e6402c8f0752d5e24eaf84b112850a12cb3c10c48",
-      "skillPath": "plugin/skills/handoff/SKILL.md",
-      "source": "thedotmack/claude-mem",
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "1b0bcb3a4fc86b2fd3ced50146d519ae7a244097b56c9ae5c806e81654fddafb",
+      "skillPath": "skills/productivity/handoff/SKILL.md",
+      "source": "mattpocock/skills",
       "sourceType": "github"
     },
     "headroom": {
@@ -2220,10 +2213,10 @@
       "sourceType": "github"
     },
     "hyperframes": {
-      "commit": "4daa0566053be270ee6109dee0b0c940bcce7301",
-      "computedHash": "18d3029b9e2fbbca936ef5dd5b226f29dcd879671cf7bdde4dd41e046734909c",
-      "skillPath": ".agents/skills/hyperframes/SKILL.md",
-      "source": "OpenMontageInc/OpenMontage",
+      "commit": "e22c576fc8ec2c41220fd68e48644802b1944d7f",
+      "computedHash": "2a713415e4d938b872f5cef8737fa58e4eb1febf3660b7d83aaec9ff44ca345b",
+      "skillPath": "skills/hyperframes/SKILL.md",
+      "source": "heygen-com/hyperframes",
       "sourceType": "github"
     },
     "hyperframes-animation": {
@@ -2234,10 +2227,10 @@
       "sourceType": "github"
     },
     "hyperframes-cli": {
-      "commit": "4daa0566053be270ee6109dee0b0c940bcce7301",
-      "computedHash": "fb08beeea97461d421af552e4dc5e9c2e42e9689208ec1bc17ad8203d05b5e5c",
-      "skillPath": ".agents/skills/hyperframes-cli/SKILL.md",
-      "source": "OpenMontageInc/OpenMontage",
+      "commit": "e22c576fc8ec2c41220fd68e48644802b1944d7f",
+      "computedHash": "1954ad9c2680e6bd7f432ccb7df3d516eab37164e2b65d4351091c4442323a8b",
+      "skillPath": "skills/hyperframes-cli/SKILL.md",
+      "source": "heygen-com/hyperframes",
       "sourceType": "github"
     },
     "hyperframes-core": {
@@ -2262,10 +2255,10 @@
       "sourceType": "github"
     },
     "hyperframes-registry": {
-      "commit": "4daa0566053be270ee6109dee0b0c940bcce7301",
-      "computedHash": "9bfc89d2aeef208c7378d0336de9453acf4d96cc70719067a1271bde50d30d61",
-      "skillPath": ".agents/skills/hyperframes-registry/SKILL.md",
-      "source": "OpenMontageInc/OpenMontage",
+      "commit": "e22c576fc8ec2c41220fd68e48644802b1944d7f",
+      "computedHash": "a13b092ac3a6f006eea7655ee0da05bb73518b75068d2ea2c575f6f3ffb2ae54",
+      "skillPath": "skills/hyperframes-registry/SKILL.md",
+      "source": "heygen-com/hyperframes",
       "sourceType": "github"
     },
     "i-have-adhd": {
@@ -2822,10 +2815,10 @@
       "sourceType": "github"
     },
     "media-use": {
-      "commit": "4daa0566053be270ee6109dee0b0c940bcce7301",
-      "computedHash": "f350f03c010d83e3208d110a3f6d41a751541a38fe778c26f5e406c60ae54596",
-      "skillPath": ".agents/skills/media-use/SKILL.md",
-      "source": "OpenMontageInc/OpenMontage",
+      "commit": "e22c576fc8ec2c41220fd68e48644802b1944d7f",
+      "computedHash": "a04f23ccee0ae06d2dc06c9895e2d2f181feee3ffda024869d56908d326a3ddb",
+      "skillPath": "skills/media-use/SKILL.md",
+      "source": "heygen-com/hyperframes",
       "sourceType": "github"
     },
     "megacave": {
@@ -3655,10 +3648,10 @@
       "sourceType": "github"
     },
     "remotion-to-hyperframes": {
-      "commit": "4daa0566053be270ee6109dee0b0c940bcce7301",
-      "computedHash": "84acfcfb64d2b976c4a5e9aab4618ddd04bcb8514d48e2dc2dcb247a7cc7db4e",
-      "skillPath": ".agents/skills/remotion-to-hyperframes/SKILL.md",
-      "source": "OpenMontageInc/OpenMontage",
+      "commit": "e22c576fc8ec2c41220fd68e48644802b1944d7f",
+      "computedHash": "ea21b96d1a9a033f89585f2c4d01506f35aab91768e49c9c6b704a6eee972777",
+      "skillPath": "skills/remotion-to-hyperframes/SKILL.md",
+      "source": "heygen-com/hyperframes",
       "sourceType": "github"
     },
     "remotion-video-creation": {
@@ -3701,13 +3694,6 @@
       "computedHash": "68a9bd665d2ef089b25f369b85a7ac5740539defac4f928d44ac8aad3fad8ab9",
       "skillPath": "skills/research-ops/SKILL.md",
       "source": "affaan-m/ECC",
-      "sourceType": "github"
-    },
-    "retro": {
-      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
-      "computedHash": "b8a9784599cae6ee8fcb214ae02ed857a1b36503ea1bc82bbe9fd8c149a87aaf",
-      "skillPath": "skills/engineering/retro/SKILL.md",
-      "source": "mattpocock/skills",
       "sourceType": "github"
     },
     "returns-reverse-logistics": {
