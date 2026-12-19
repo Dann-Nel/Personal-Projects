@@ -378,6 +378,13 @@
       "source": "OpenMontageInc/OpenMontage",
       "sourceType": "github"
     },
+    "benchmark": {
+      "commit": "794513ac4b188d2bca645a9e44e258c89c8ba92e",
+      "computedHash": "448c26bc545cd09934c14ac58e147f1473d37d00f743c72ed8b97eb967967fe4",
+      "skillPath": "skills/benchmark/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
     "benchmark-methodology": {
       "commit": "794513ac4b188d2bca645a9e44e258c89c8ba92e",
       "computedHash": "e2aaa38c4765074535966e6befac4cc82b5e94598bb7f5210f4b63b610643ed3",
@@ -3694,6 +3701,13 @@
       "computedHash": "68a9bd665d2ef089b25f369b85a7ac5740539defac4f928d44ac8aad3fad8ab9",
       "skillPath": "skills/research-ops/SKILL.md",
       "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "retro": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "b8a9784599cae6ee8fcb214ae02ed857a1b36503ea1bc82bbe9fd8c149a87aaf",
+      "skillPath": "skills/engineering/retro/SKILL.md",
+      "source": "mattpocock/skills",
       "sourceType": "github"
     },
     "returns-reverse-logistics": {
