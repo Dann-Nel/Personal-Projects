@@ -1,0 +1,158 @@
+> See [`image-base.md`](./image-base.md) for the common framework. Technical SVG/PPT constraints are in [`shared-standards-core.md`](./shared-standards-core.md).
+
+# Image_Searcher Reference Manual
+
+Role definition for the **web image acquisition path**: translate the resource owner's intent into keyword queries, search openly-licensed providers, download one license-cleared image into `project/images/`, and record provenance and license in `image_sources.json`.
+
+**Trigger**: the Default resource list contains `Acquire Via: web`, or Quick has resolved a required web image in active context.
+
+---
+
+## 1. License Tier Discipline
+
+Every provider-sourced image lands in one of two tiers; everything else is rejected. `manual` exists only for a directly selected `--from-url` replacement or an adopted-page package image — never for a provider result with an unknown license. Downstream consumers read `license_tier` alone and never interpret raw license strings.
+
+| Tier | Licenses | On-slide attribution |
+|---|---|---|
+| `no-attribution` | CC0, Public Domain, Pexels License, Pixabay Content License | None |
+| `attribution-required` | CC BY, CC BY-SA, publisher terms that require a source credit | Inline credit `<text>` on the slide (the CC token only for a CC licence) |
+| `manual` | Directly selected URL or adopted-page image, license unverified | None — rights and any credit are the user's responsibility |
+
+**Forbidden — auto-rejected**: CC BY-NC, CC BY-NC-SA, CC BY-ND, CC BY-NC-ND, All Rights Reserved, unknown or missing license.
+
+---
+
+## 2. Search Strategy
+
+Quality first across all allowed tiers — never prefer CC0 over a better CC BY image; the manifest's `license_tier` lets Executor add credit only when needed. `--strict-no-attribution` (CC0 / PD / Pexels / Pixabay only) is opt-in for decks that cannot carry any on-slide credit.
+
+```
+Multimodal Generate: explicit query variants × provider chain + allowed licenses
+         → aggregate/deduplicate/rank → first 8 thumbnails → visually select
+         → download one winner or follow the §5 replacement ladder on no-pass.
+Non-visual / standalone best-only: explicit query variants × provider chain
+         → strict metadata gate → first downloadable ranked original wins.
+```
+
+---
+
+## 3. Providers
+
+| Provider | Config | Strength |
+|---|---|---|
+| Pexels | `PEXELS_API_KEY` (free, [signup](https://www.pexels.com/api/)) | modern stock photography, people, workplace, lifestyle |
+| Pixabay | `PIXABAY_API_KEY` (free, [signup](https://pixabay.com/api/docs/)) | broad coverage including illustrations; its API serves at most a 1280 px long edge, so prefer Wikimedia or Pexels for full-bleed heroes |
+| Openverse | zero-config | fallback aggregator: Wikimedia + Flickr + museums + rawpixel |
+| Wikimedia Commons | zero-config | educational, scientific, geographic, historical; pin `provider: wikimedia` for murals, manuscripts, artworks, and museum objects, which stock providers tag with tourist snapshots |
+
+Default chain: `pexels` → `pixabay` (each when keyed) → `openverse` → `wikimedia`; a keyed provider without a key is silently skipped. Configure Pexels or Pixabay when stock coverage serves the brief; their absence is never a failure.
+
+---
+
+## 4. Intent → Query Translation
+
+| Layer | Owner and grammar |
+|---|---|
+| Default `design_spec.md §VIII Reference` / Quick active `Reference` | The owner's complete visual intent — exact subject, view/mood, focal or quiet region, crop safety, positive quality cues — fixed for the run and never rewritten by this role |
+| `image_queries.json.items[].query` / positional query | This role's concrete entity keyword string: the shortest phrase that preserves identity, keeping exact multi-word names and disambiguators even beyond four words; no mood, quality, composition, HEX, or negative wording |
+
+Web APIs match metadata, not intent: providers try each explicit query, then progressively simplified four/three/two/one-word variants, so keep a concise primary `query` plus `query_variants` for materially different official translations, spellings, aliases, or Chinese names (never cosmetic word-order changes); for Chinese landmarks pair the Wikimedia Chinese name with compact English identity terms. Follow the §5 replacement ladder. Never loosen `required_terms`, the license policy, or the intent to manufacture a match.
+
+**Hard rule — `required_terms` for exact entities** (landmarks, people, companies, products, venues, named artworks and institutions): write them with the query — one group per identity anchor, `|` for aliases, e.g. `["Chongqing|重庆", "Jiefangbei|解放碑|Liberation Monument"]`. Never loosen them to category words (`canyon`, `stone pillar`, `ancient town`, `bridge`, `temple`); those belong in the query, and a small or local attraction that metadata cannot prove ends in `Needs-Manual` or a user `--from-url`, never a plausible image of the wrong place. Never use them for generic mood rows ("modern city skyline", "team collaboration"). **Forbidden — negative words** (`not tourist snapshot`, `no amateur photo`): keyword APIs search them literally.
+
+| §VIII Reference (intent) | Provider query |
+|---|---|
+| "Offshore wind farm at dusk, aerial view, quiet sky on the left for safe crop" | `offshore wind farm` |
+| "Diverse engineering team around a laptop, modern office, natural light" | `engineering team laptop` |
+| "Chongqing Jiefangbei monument, full structure visible, landscape frame" | `Chongqing Jiefangbei monument` |
+
+---
+
+## 5. Running `image_search.py`
+
+```bash
+python3 "${SKILL_DIR}/scripts/image_search.py" "<query>" --filename <name>.jpg --slide <slide_id> \
+  --orientation landscape --purpose background -o <project_path>/images
+```
+
+Every flag, its default, and its exact behavior: [`image.md`](../scripts/docs/image.md) § `image_search.py`.
+
+**Batch mode (≥2 web rows) — preferred**: write every row into `image_queries.json` and run one concurrent batch (the web sister of `image_gen.py --manifest`); add `--save-candidates` whenever the agent can inspect images:
+
+```bash
+python3 "${SKILL_DIR}/scripts/image_search.py" --batch <project_path>/images/image_queries.json -o <project_path>/images --save-candidates
+```
+
+```json
+{ "items": [ {
+  "filename": "jiefangbei.jpg",
+  "query": "Jiefangbei Chongqing downtown monument",
+  "query_variants": ["Chongqing Liberation Monument", "重庆 解放碑"],
+  "slide": "03_landmark", "purpose": "exact landmark photo", "orientation": "landscape",
+  "required_terms": ["Chongqing", "Jiefangbei|Liberation Monument"],
+  "status": "Pending"
+} ] }
+```
+
+Required per item: `filename`, `query`, `status`; optional: `query_variants`, `candidate_page`, `slide`, `purpose`, `orientation`, `provider`, `strict_no_attribution`, `min_width`, `min_height`, `required_terms`. The runner revalidates `Sourced` rows, searches every `Pending` / `Failed` row concurrently, writes `Needs-Selection` with paging fields in thumbnail mode, and saves status after each completion; ranking orders provider metadata, never pixels, and is not a taste engine — exact runner and ranking behavior: [`image.md`](../scripts/docs/image.md).
+
+**Suitability review** — a top hit is downloadable and token-relevant, not visually suitable (the reviewer receives only the locked row intent plus candidate sidecars/sheets, never the full planning or acquisition context):
+
+- **With vision**: `--save-candidates` saves up to 8 ranked previews under `candidates/<stem>/review/` and a sheet. Run [`web-image-review.md`](../workflows/stages/web-image-review.md) with one isolated reviewer for the batch when available, otherwise locally. Only the image owner promotes the winner. On `no-pass` follow the replacement ladder below. Never promote the least-bad candidate.
+- **Exact entities with vision**: `required_terms` gates metadata. Confirm subject, focus and crop visually (matching `Ground Fissure` can return an unrelated station named Yunlong).
+- **Without vision**: omit `--save-candidates`; the tool excludes near matches, downloads only the first candidate passing every strict metadata, license, and dimension gate, and records `selection_method: metadata-ranked` — never described as visual confirmation. With no strict candidate, or an intent that needs a viewpoint, crop, expression, or fine identity metadata cannot establish, mark `Needs-Manual`; Quick opens no interaction.
+
+**Replacement ladder** — Stop after one successful promotion per row.
+
+1. With vision, promote one passing thumbnail. On `no-pass`, advance only for `next-page` with `has_more_candidates` when on-subject hits failed framing, crop or quality (page 2 starts at `candidate_09`). Off-subject sheets stop immediately as `pool-exhausted`. Cap each pool at **2 ranked pages** (top 16 hits), or **3** (top 24) for local review or a reusable reviewer.
+2. At the cap or pool exhaustion, revise the query or provider using materially different identity, translation, alias, viewpoint or disambiguation terms. Limit each row to **2 search pools** including the first.
+3. With vision, if search fails and an adopted `source_url` exists, fetch just one as a Markdown + companion-image package under [`topic-research`](../workflows/stages/topic-research.md) § Hand-off. Copy one passing image into `images/` and reconcile the row and `image_sources.json` from its `image_manifest.json` entry with `license_tier: manual`. Never auto-expand facts URLs or promote the whole package.
+4. For manual replacement, run `python3 "${SKILL_DIR}/scripts/image_search.py" --from-url <image-url> --filename <name>.jpg -o <project_path>/images` (Quick requires an already supplied URL). This updates the image and `image_sources.json` (`manual`) only. Validate the file and reconcile `image_queries.json` and the roster to `Sourced` before export ([`executor-web-image.md`](./executor-web-image.md) §1).
+5. Otherwise mark `Needs-Manual` without acquisition-time interaction ([`image-base.md`](./image-base.md) §3). Default may continue to Step 6 with a placeholder. Quick blocks direct export for required images.
+
+**Standalone thumbnail selection** (opt-in outside Generate):
+
+```bash
+python3 "${SKILL_DIR}/scripts/image_search.py" "<query>" --filename <name>.jpg -o <project_path>/images --save-candidates
+python3 "${SKILL_DIR}/scripts/image_search.py" --promote candidate_03.jpg --filename <name>.jpg -o <project_path>/images
+python3 "${SKILL_DIR}/scripts/image_search.py" "<same query>" --filename <name>.jpg -o <project_path>/images --save-candidates --candidate-page 2
+python3 "${SKILL_DIR}/scripts/image_search.py" --promote candidate_03.jpg --filename <name>.jpg --batch <project_path>/images/image_queries.json -o <project_path>/images
+```
+
+Previews land in `images/candidates/<stem>/review/` with a thumbnail-only `candidates.json` (page, size, total, `has_more_candidates`, matched query, identity evidence) and `review_sheet.jpg` for the current round; the target and manifest stay untouched until promotion.
+
+---
+
+## 6. Manifest (`image_sources.json`)
+
+Each successful download appends or replaces one entry keyed on `filename` (written atomically; an unreadable existing manifest blocks the write). `license_tier` drives Executor's attribution, `attribution_text` is the canonical credit source, `width` / `height` are measured from the saved file, and `selection_method` records `visual-thumbnail` or `metadata-ranked`. Complete field list and example: [`image.md`](../scripts/docs/image.md).
+
+---
+
+## 7. On-Slide Attribution Contract
+
+For `license_tier: attribution-required`, every slide using the asset carries a visible, readable credit bound unambiguously to it, preserving author, source/provider, and — for a CC licence — the CC BY / CC BY-SA fact from `attribution_text`. Position, size, color, per-image versus combined credits, labels, and contrast treatment belong to the page — a compact credit near the image edge or footnote area for one image, per-image credits or one labeled combined line for several, a quiet region (a scrim or gradient only when contrast fails) on a hero. Compress without dropping required facts: `team.jpg — "Untitled" via Openverse — license: CC0 (...)` → `via Openverse / CC0`; `team.jpg — "Sunset" by Jane Doe via Wikimedia Commons — license: CC BY-SA 4.0 (...)` → `© Jane Doe / Wikimedia / CC BY-SA 4.0`.
+
+---
+
+## 8. Failure Handling (web-specific)
+
+Extends [`image-base.md`](./image-base.md) §3 through the replacement ladder in §5: exhausted candidates and variants end in `Needs-Manual` with a reason, provider or network failures stay retryable `Failed`, and a promoted original that fails its gate stays `Needs-Selection`. Exit codes and per-case runner behavior: [`image.md`](../scripts/docs/image.md).
+
+---
+
+## 9. Handoff with the Intent Owner
+
+Derive a separate concise provider query from `Reference` ([`image-base.md`](./image-base.md) §1). Preserve exact names and disambiguation. Never pass the intent verbatim.
+
+## 10. Handoff with Executor
+
+Never rewrite locked §VIII `Reference` after search. Record actual source details in `image_sources.json`. Executor follows `license_tier` per image (§1). The checker requires visible author and license credit for each `attribution-required` image (§7).
+
+## 11. Task Completion Checkpoint
+
+Beyond [`image-base.md`](./image-base.md) §4, verify each required web row:
+
+- `Sourced` with the original at `project/images/<filename>` or `Needs-Manual` with a reason. `Needs-Selection` is incomplete.
+- With vision, download only the winning provider original within §5 limits. Adopted official `source_url` fallbacks and direct replacements also qualify under §5. Without vision, provider results require strict `metadata-ranked` selection.
+- Verify `license_tier`, non-empty `attribution_text` (except `manual`) and required credits in every referencing SVG. Surface `metadata_dimensions` warnings.

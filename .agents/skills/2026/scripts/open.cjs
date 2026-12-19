@@ -1,0 +1,126 @@
+#!/usr/bin/env node
+const { spawnSync } = require('node:child_process');
+const { join, delimiter, dirname, isAbsolute, parse, relative, sep } = require('node:path');
+const { homedir } = require('node:os');
+const { fileURLToPath } = require('node:url');
+const { accessSync, constants, realpathSync, statSync } = require('node:fs');
+
+const windows = process.platform === 'win32';
+// Match bun-runner's explicit overrides, installer layouts and platform paths.
+// Never use a bare command, a shell, or a project-local PATH entry for a tool
+// that reads history outside the current workspace.
+function installed(candidates) {
+  const cwd = realpathSync(process.cwd());
+  const project = cwd !== parse(cwd).root && cwd !== homedir();
+  function inProject(path) {
+    const dir = relative(cwd, dirname(path));
+    return dir === '' || (project && !isAbsolute(dir) && dir !== '..' && !dir.startsWith('..' + sep));
+  }
+  for (const path of candidates) {
+    if (!path || !isAbsolute(path) || inProject(path)) continue;
+    try {
+      const target = realpathSync(path);
+      if (inProject(target) || !statSync(target).isFile()) continue;
+      accessSync(target, constants.X_OK);
+      return path;
+    } catch {} // Missing, stale, or not executable. Try the next location.
+  }
+  return null;
+}
+function viaPath(name) {
+  return (process.env.PATH || '')
+    .split(delimiter)
+    .map((dir) => dir.replace(/^"|"$/g, ''))
+    .filter(isAbsolute)
+    .map((dir) => join(dir, name));
+}
+function findBun() {
+  const name = windows ? 'bun.exe' : 'bun';
+  const root = (process.env.BUN_INSTALL || '').trim();
+  return installed([
+    (process.env.BUN || '').trim(),
+    (process.env.BUN_PATH || '').trim(),
+    root && join(root, 'bin', name),
+    windows && root && join(root, 'bin', 'bun'),
+    root && join(root, name),
+    join(homedir(), '.bun', 'bin', name),
+    ...(!windows ? ['/usr/local/bin/bun', '/opt/homebrew/bin/bun', '/home/linuxbrew/.linuxbrew/bin/bun'] : []),
+    ...viaPath(name),
+  ]);
+}
+
+function launch(uri) {
+  if (process.env.CMEM_REVIEW_NO_OPEN === '1' || process.env.SSH_CONNECTION || process.env.SSH_TTY || process.env.CI)
+    return false;
+  let cmd;
+  if (process.platform === 'darwin') cmd = ['/usr/bin/open', uri.startsWith('file:') ? fileURLToPath(uri) : uri];
+  else if (windows) {
+    const system = process.env.SystemRoot || 'C:\\Windows';
+    // Match browserOpenCommand. Explorer opens the local HTML, while
+    // FileProtocolHandler hands a validated thread URL to the default browser.
+    if (uri.startsWith('file:')) cmd = [installed([join(system, 'explorer.exe')]), fileURLToPath(uri)];
+    else if (require('./announcement.cjs').destination(uri))
+      cmd = [installed([join(system, 'System32', 'rundll32.exe')]), 'url.dll,FileProtocolHandler', uri];
+  } else if (process.env.WAYLAND_DISPLAY || process.env.DISPLAY) cmd = [installed(viaPath('xdg-open')), uri];
+  if (!cmd || !cmd[0]) return false;
+  // Openers hand off and exit at once. If one hangs, give up after 5.5 s: the file link is printed either way.
+  const res = spawnSync(cmd[0], cmd.slice(1), { stdio: 'ignore', timeout: 5500, windowsHide: true });
+  return res.status === 0;
+}
+async function main() {
+  let option = process.argv.length === 3 ? process.argv[2] : '';
+  if (option === '--menu') {
+    const { campaign } = require('./announcement.cjs');
+    const post = campaign();
+    if (!post || process.env.CMEM_REVIEW_NO_OPEN === '1')
+      throw Error('The thread is unavailable. Run npx claude-mem@latest 2026 for your recap.');
+    const action = await require('./menu.cjs').menu();
+    if (action === 'cancel') return;
+    if (action === 'thread') {
+      if (campaign() !== post) throw Error('The thread is no longer available.');
+      if (!launch(post)) console.log('Open the thread on X: ' + post);
+      return;
+    }
+    option = action === 'dismiss' ? '--dismiss' : '';
+  }
+  const bun = findBun();
+  if (!bun)
+    throw Error(
+      'Claude-Mem needs Bun to read this device’s history. Repair the Claude-Mem installation and retry /2026.',
+    );
+  const args = ['--no-env-file', join(__dirname, 'review.mjs')];
+  if (['--with-titles', '--dismiss'].includes(option)) args.push(option);
+  const sub = spawnSync(bun, args, {
+    cwd: __dirname,
+    encoding: 'utf8',
+    // 300,000 memories took 2.2 s on an M-series Mac. 30 s leaves room for slow disks and still ends a hung read.
+    timeout: 30000,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let outcome;
+  try {
+    outcome = JSON.parse(sub.stdout);
+  } catch {
+    throw Error('The local review could not finish. Check that Claude-Mem and Bun are up to date, then retry /2026.');
+  }
+  if (!sub.status && outcome.dismissed) {
+    console.log('Wrapped announcements dismissed for this profile.');
+    return;
+  }
+  if (sub.status || !outcome.uri) throw Error(outcome.error || 'Unable to create your local review.');
+  const uri = outcome.uri;
+  const open = launch(uri);
+  const msg = outcome.empty
+    ? 'No memories are available for your 2026 recap in this profile.'
+    : open
+      ? 'Your 2026 recap is opening. Pick a card to share at the end.'
+      : 'Your 2026 recap is ready. Pick a card to share at the end.';
+  const post = require('./announcement.cjs').destination(outcome.post);
+  console.log(msg + '\n[Claude-Mem 2026: Year in Review](<' + uri + '>)' +
+    (post ? '\nEnjoyed Claude-Mem? [Support on X](' + post + ') · Reposting is optional.' : ''));
+}
+main().catch(e => {
+  console.error(e.message);
+  process.exitCode = 1;
+});
