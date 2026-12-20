@@ -1,0 +1,61 @@
+# DannOS Rescue USB theme. Two weights (Regular, Bold), three sizes by role, one accent.
+desktop-color: "#101418"
+title-text: ""
+terminal-font: "DejaVu Sans Mono Regular 16"
+message-font: "DejaVu Sans Mono Regular 16"
+message-color: "#E6E8EC"
+message-bg-color: "#242934"
+
++ label {
+  left = 15%
+  top = 9%
+  width = 70%
+  height = 48
+  font = "DejaVu Sans Mono Bold 32"
+  color = "#E6E8EC"
+  text = "Rescue USB"
+}
++ label {
+  left = 15%
+  top = 17%
+  width = 70%
+  height = 24
+  font = "DejaVu Sans Mono Regular 16"
+  color = "#9AA3B2"
+  text = "Pick a tool. Use the arrow keys, then press Enter."
+}
++ boot_menu {
+  left = 15%
+  top = 28%
+  width = 70%
+  height = 50%
+  item_font = "DejaVu Sans Mono Regular 16"
+  item_color = "#E6E8EC"
+  selected_item_font = "DejaVu Sans Mono Regular 16"
+  selected_item_color = "#FFFFFF"
+  item_height = 40
+  item_padding = 12
+  item_spacing = 8
+  selected_item_pixmap_style = "select_*.png"
+  scrollbar = false
+}
++ label {
+  left = 15%
+  top = 86%
+  width = 70%
+  height = 24
+  font = "DejaVu Sans Mono Regular 16"
+  color = "#9AA3B2"
+  text = "Disk tools can erase data. Check the target drive first."
+}
++ progress_bar {
+  id = "__timeout__"
+  left = 15%
+  top = 92%
+  width = 70%
+  height = 6
+  fg_color = "#2D6CDF"
+  bg_color = "#242934"
+  border_color = "#242934"
+  text = ""
+}

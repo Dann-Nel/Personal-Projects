@@ -82,3 +82,17 @@ void gfx_cursor(int x, int y) {
 void gfx_flip(void) {
     for (int j = 0; j < gfx_h; j++) memcpy(fb + j * pitch_px, bb + j * gfx_w, (u32)gfx_w * 4);
 }
+
+void gfx_text2(int x, int y, const char *s, u32 fg) {
+    for (; *s; s++, x += 16) {
+        char ch = *s;
+        if (ch < 32 || ch > 126) continue;
+        const unsigned char *g = font8x16[ch - 32];
+        for (int j = 0; j < 16; j++)
+            for (int i = 0; i < 8; i++)
+                if (g[j] & (0x80 >> i)) gfx_fill(x + i * 2, y + j * 2, 2, 2, fg);
+    }
+}
+void gfx_dim(void) {
+    for (int i = 0; i < gfx_w * gfx_h; i++) bb[i] = (bb[i] >> 1) & 0x7F7F7F;
+}

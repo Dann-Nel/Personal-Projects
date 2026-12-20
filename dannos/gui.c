@@ -6,7 +6,7 @@
 #define TASK_H 32
 #define MAXWIN 8
 
-enum { W_TERM, W_ABOUT, W_INFO };
+enum { W_TERM, W_ABOUT, W_INFO, W_HUB };
 typedef struct {
     int type, open, x, y, w, h;
     const char *title;
@@ -19,6 +19,25 @@ static Win wins[MAXWIN];
 static int order[MAXWIN], norder;
 static int mx, my, btn, prev_btn, drag = -1, dgx, dgy, menu_open, dirty = 1;
 static Win *tw;
+static int confirm = -1;
+
+#define HUB_W 620
+#define HUB_H 392
+#define HUB_TOP (TITLE_H + 84)
+#define CARD_H 84
+#define CARD_STEP 92
+#define BTN_W 144
+#define BTN_H 32
+#define DLG_W 520
+#define DLG_H 200
+
+static const char *tool_name[] = {"Hiren's BootCD PE", "Clonezilla", "Windows Setup"};
+static const char *tool_short[] = {"Hiren's", "Clonezilla", "Windows Setup"};
+static const char *tool_l1[] = {"Repair and recover Windows. Includes disk,", "Back up, restore or clone a whole disk.", "Install Windows, or repair an install"};
+static const char *tool_l2[] = {"password, backup and network tools.", "Works on the disk, not on files.", "from the setup media."};
+static const char *tool_btn[] = {"Open Hiren's", "Open Clonezilla", "Open Setup"};
+static const u32 tool_col[] = {0x1F8A4C, 0xC9822B, 0x2D6CDF};
+static const char tool_glyph[] = {'H', 'C', 'W'};
 
 #define C_ACCENT 0x2D6CDF
 #define C_INACT 0x4A505C
@@ -71,7 +90,8 @@ static void open_win(int type) {
         w->open = 1; w->type = type;
         int off = (norder % 5) * 28;
         w->x = 120 + off; w->y = 40 + off;
-        if (type == W_TERM) { w->title = "Terminal"; w->w = TCOLS * 8 + 12; w->h = TITLE_H + TROWS * 16 + 12; term_prompt(w); }
+        if (type == W_HUB) { w->title = "Rescue Hub"; w->w = HUB_W; w->h = HUB_H; }
+        else if (type == W_TERM) { w->title = "Terminal"; w->w = TCOLS * 8 + 12; w->h = TITLE_H + TROWS * 16 + 12; tw = w; term_out("DannOS 0.3 GUI. Type help.\n"); term_prompt(w); }
         else if (type == W_ABOUT) { w->title = "About DannOS"; w->w = 380; w->h = TITLE_H + 150; }
         else { w->title = "System Info"; w->w = 380; w->h = TITLE_H + 130; }
         order[norder++] = i;
@@ -98,14 +118,31 @@ static void draw_win(int i, int focused) {
 
     int cx = w->x + 6, cy = w->y + TITLE_H + 4;
     char b[16];
-    if (w->type == W_TERM) {
+    if (w->type == W_HUB) {
+        gfx_text2(w->x + 20, w->y + TITLE_H + 14, "Rescue Hub", 0x1A3F8F);
+        gfx_text(w->x + 20, w->y + TITLE_H + 54, "Pick a tool. DannOS restarts your PC into it.", 0x5A6270);
+        for (int t = 0; t < 3; t++) {
+            int by = w->y + HUB_TOP + t * CARD_STEP;
+            gfx_fill(w->x + 16, by, w->w - 32, CARD_H, 0xFFFFFF);
+            gfx_frame(w->x + 16, by, w->w - 32, CARD_H, 0xC9CED6);
+            gfx_fill(w->x + 30, by + 14, 56, 56, tool_col[t]);
+            gfx_char(w->x + 30 + 20, by + 14 + 20, tool_glyph[t], 0xFFFFFF);
+            gfx_text(w->x + 102, by + 12, tool_name[t], 0x20242C);
+            gfx_text(w->x + 102, by + 36, tool_l1[t], 0x5A6270);
+            gfx_text(w->x + 102, by + 54, tool_l2[t], 0x5A6270);
+            int bx = w->x + w->w - 16 - 14 - BTN_W, byy = by + (CARD_H - BTN_H) / 2;
+            int hot = confirm < 0 && mx >= bx && mx < bx + BTN_W && my >= byy && my < byy + BTN_H;
+            gfx_fill(bx, byy, BTN_W, BTN_H, hot ? 0x4F8CFF : C_ACCENT);
+            gfx_text(bx + (BTN_W - (int)slen(tool_btn[t]) * 8) / 2, byy + 8, tool_btn[t], 0xFFFFFF);
+        }
+    } else if (w->type == W_TERM) {
         gfx_fill(w->x + 1, w->y + TITLE_H, w->w - 2, w->h - TITLE_H - 1, 0x101418);
         for (int r = 0; r < TROWS; r++)
             for (int c = 0; c < TCOLS && w->tbuf[r][c]; c++)
                 gfx_char(cx + c * 8, cy + r * 16, w->tbuf[r][c], w->tbuf[r][c] == '>' && c == 6 ? 0x4EE06A : 0xD8DCE2);
         if (focused) gfx_fill(cx + w->tcx * 8, cy + w->tcy * 16 + 13, 8, 2, 0x4EE06A);
     } else if (w->type == W_ABOUT) {
-        gfx_text(cx + 6, cy + 6, "DannOS 0.2", 0x1A3F8F);
+        gfx_text(cx + 6, cy + 6, "DannOS 0.3", 0x1A3F8F);
         gfx_text(cx + 6, cy + 34, "32-bit x86 hobby operating system", 0x20242C);
         gfx_text(cx + 6, cy + 54, "Boots on BIOS and UEFI through GRUB", 0x20242C);
         gfx_text(cx + 6, cy + 74, "Framebuffer GUI, PS/2 keyboard+mouse", 0x20242C);
@@ -132,19 +169,19 @@ static void clock_str(char *o) {
     o[0] = '0' + h / 10; o[1] = '0' + h % 10; o[2] = ':'; o[3] = '0' + m / 10; o[4] = '0' + m % 10; o[5] = 0;
 }
 
-static const char *menu_items[] = {"Terminal", "About DannOS", "System Info", "Restart", "Shut down"};
-#define NMENU 5
+static const char *menu_items[] = {"Rescue Hub", "Terminal", "About DannOS", "System Info", "Restart", "Shut down"};
+#define NMENU 6
 #define MENU_W 190
 #define MENU_IH 30
 static int menu_y(void) { return gfx_h - TASK_H - NMENU * MENU_IH - 4; }
 
-static const char *icon_label[] = {"Terminal", "About", "Info"};
-static const char icon_glyph[] = {'>', 'i', 'S'};
-static const u32 icon_col[] = {0x1F8A4C, 0x2D6CDF, 0xC9822B};
+static const char *icon_label[] = {"Rescue Hub", "Terminal", "About", "Info"};
+static const char icon_glyph[] = {'R', '>', 'i', 'S'};
+static const u32 icon_col[] = {0xC9822B, 0x1F8A4C, 0x2D6CDF, 0x5A6270};
 
 static void render(void) {
     gfx_background();
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         int x = 28, y = 28 + i * 86;
         gfx_fill(x, y, 48, 48, icon_col[i]);
         gfx_frame(x, y, 48, 48, 0xFFFFFF);
@@ -178,21 +215,56 @@ static void render(void) {
             gfx_text(18, iy + 7, menu_items[i], 0xFFFFFF);
         }
     }
+    if (confirm >= 0) {
+        gfx_dim();
+        int dx = (gfx_w - DLG_W) / 2, dy = (gfx_h - DLG_H) / 2;
+        gfx_fill(dx, dy, DLG_W, DLG_H, C_BODY);
+        gfx_frame(dx, dy, DLG_W, DLG_H, 0x20242C);
+        char title[40]; int n = 0;
+        const char *a = "Restart into ", *b = tool_short[confirm];
+        while (*a) title[n++] = *a++;
+        while (*b) title[n++] = *b++;
+        title[n++] = '?'; title[n] = 0;
+        gfx_text2(dx + 24, dy + 22, title, 0x1A3F8F);
+        if (boot_is_bios) gfx_text(dx + 24, dy + 74, "DannOS closes and your PC restarts into the tool.", 0x20242C);
+        else {
+            gfx_text(dx + 24, dy + 74, "DannOS closes and your PC restarts. Choose it in the", 0x20242C);
+            gfx_text(dx + 24, dy + 92, "boot menu.", 0x20242C);
+        }
+        gfx_text(dx + 24, dy + 116, "Disk tools can erase data. Check the target drive first.", 0x5A6270);
+        int by = dy + DLG_H - 60;
+        int h1 = mx >= dx + 24 && mx < dx + 224 && my >= by && my < by + 36;
+        int h2 = mx >= dx + DLG_W - 224 && mx < dx + DLG_W - 24 && my >= by && my < by + 36;
+        gfx_fill(dx + 24, by, 200, 36, h1 ? 0x4F8CFF : C_ACCENT);
+        gfx_text(dx + 24 + (200 - 11 * 8) / 2, by + 10, "Restart now", 0xFFFFFF);
+        gfx_fill(dx + DLG_W - 224, by, 200, 36, h2 ? 0xD5D9E0 : 0xE6E8EC);
+        gfx_frame(dx + DLG_W - 224, by, 200, 36, 0x5A6270);
+        gfx_text(dx + DLG_W - 224 + (200 - 14 * 8) / 2, by + 10, "Stay in DannOS", 0x20242C);
+    }
     gfx_cursor(mx, my);
     gfx_flip();
 }
 
 /* ---- input handling ---- */
 static void launch(int item) {
-    if (item == 0) open_win(W_TERM);
-    else if (item == 1) open_win(W_ABOUT);
-    else if (item == 2) open_win(W_INFO);
-    else if (item == 3) sys_reboot();
+    if (item == 0) open_win(W_HUB);
+    else if (item == 1) open_win(W_TERM);
+    else if (item == 2) open_win(W_ABOUT);
+    else if (item == 3) open_win(W_INFO);
+    else if (item == 4) sys_reboot();
     else sys_shutdown();
 }
 
 static void click(void) {
     int ty = gfx_h - TASK_H;
+    if (confirm >= 0) {
+        int dx = (gfx_w - DLG_W) / 2, dy = (gfx_h - DLG_H) / 2, by = dy + DLG_H - 60;
+        if (my >= by && my < by + 36) {
+            if (mx >= dx + 24 && mx < dx + 224) sys_boot_tool(confirm);
+            if (mx >= dx + DLG_W - 224 && mx < dx + DLG_W - 24) confirm = -1;
+        }
+        return;
+    }
     if (menu_open) {
         menu_open = 0;
         int y0 = menu_y();
@@ -211,13 +283,21 @@ static void click(void) {
         if (mx < w->x || mx >= w->x + w->w || my < w->y || my >= w->y + w->h) continue;
         int idx = order[k];
         raise_win(idx);
+        if (w->type == W_HUB && my >= w->y + HUB_TOP) {
+            for (int t = 0; t < 3; t++) {
+                int by = w->y + HUB_TOP + t * CARD_STEP + (CARD_H - BTN_H) / 2;
+                int bx = w->x + w->w - 16 - 14 - BTN_W;
+                if (mx >= bx && mx < bx + BTN_W && my >= by && my < by + BTN_H) confirm = t;
+            }
+            return;
+        }
         if (my < w->y + TITLE_H) {
             if (mx >= w->x + w->w - 22 && mx < w->x + w->w - 4) close_win(idx);
             else { drag = idx; dgx = mx - w->x; dgy = my - w->y; }
         }
         return;
     }
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         int x = 28, y = 28 + i * 86;
         if (mx >= x - 8 && mx < x + 56 && my >= y && my < y + 72) { launch(i); return; }
     }
@@ -225,12 +305,7 @@ static void click(void) {
 
 void gui_run(void) {
     gfx_flip();
-    open_win(W_TERM);
-    tw = &wins[order[0]];
-    memset(tw->tbuf, 0, sizeof tw->tbuf);
-    tw->tcx = tw->tcy = 0;
-    term_out("DannOS 0.2 GUI. Type help.\n");
-    term_prompt(tw);
+    open_win(W_HUB);
     char last_min = -1;
     Event e;
     for (;;) {
@@ -248,7 +323,7 @@ void gui_run(void) {
                     } else drag = -1;
                 } else if ((btn & 1) && !(prev_btn & 1)) click();
             } else if (e.type == EV_KEY) {
-                if (e.ch == 27) menu_open = 0;
+                if (e.ch == 27) { menu_open = 0; confirm = -1; }
                 else if (norder && wins[order[norder - 1]].type == W_TERM) term_key(&wins[order[norder - 1]], e.ch);
             }
         }

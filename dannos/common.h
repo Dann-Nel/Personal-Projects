@@ -18,6 +18,8 @@ void utoa(u32 v, char *buf);
 /* power */
 void sys_reboot(void);
 void sys_shutdown(void);
+void sys_boot_tool(int tool);   /* CMOS one-shot flag then reboot (GRUB on BIOS reads it) */
+extern int boot_is_bios;
 
 /* shell shared by text mode and GUI terminal. Returns 1 when the caller must clear its screen. */
 int shell_exec(const char *cmd, void (*out)(const char *));
@@ -30,6 +32,8 @@ void gfx_fill(int x, int y, int w, int h, u32 c);
 void gfx_frame(int x, int y, int w, int h, u32 c);
 void gfx_char(int x, int y, char ch, u32 fg);
 void gfx_text(int x, int y, const char *s, u32 fg);
+void gfx_text2(int x, int y, const char *s, u32 fg);   /* 2x size, for titles */
+void gfx_dim(void);
 void gfx_background(void);
 void gfx_cursor(int x, int y);
 void gfx_flip(void);

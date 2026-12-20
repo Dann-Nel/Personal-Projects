@@ -1,6 +1,7 @@
 #include "common.h"
 
 u32 mem_upper_kb;
+int boot_is_bios;
 
 u32 slen(const char *s) { u32 n = 0; while (s[n]) n++; return n; }
 int streq(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
@@ -19,6 +20,11 @@ void sys_reboot(void) {
     __asm__ volatile("lidt %0; int3" : : "m"(idt));
     for (;;) __asm__ volatile("hlt");
 }
+void sys_boot_tool(int tool) {
+    outb(0x70, 0x40);              /* CMOS byte 0x40, bit n = tool n (GRUB cmostest reads it) */
+    outb(0x71, (u8)(1 << tool));
+    sys_reboot();
+}
 void sys_shutdown(void) {
     outw(0x604, 0x2000); outw(0xB004, 0x2000); outw(0x4004, 0x3400);
     for (;;) __asm__ volatile("cli; hlt");
@@ -28,7 +34,7 @@ int shell_exec(const char *cmd, void (*out)(const char *)) {
     char b[16];
     if (streq(cmd, "help")) out("help clear about mem echo <text> reboot halt\n");
     else if (streq(cmd, "clear")) return 1;
-    else if (streq(cmd, "about")) out("DannOS 0.2 - x86 hobby OS, BIOS+UEFI, GUI\n");
+    else if (streq(cmd, "about")) out("DannOS 0.3 - x86 hobby OS, BIOS+UEFI, GUI\n");
     else if (streq(cmd, "mem")) { utoa(mem_upper_kb / 1024 + 1, b); out(b); out(" MB\n"); }
     else if (startswith(cmd, "echo ")) { out(cmd + 5); out("\n"); }
     else if (streq(cmd, "reboot")) sys_reboot();
@@ -56,7 +62,7 @@ static void vputc(char c) {
 static void vputs(const char *s) { while (*s) vputc(*s++); }
 static void text_shell(void) {
     char buf[80]; int n; Event e;
-    vclear(); vputs("DannOS 0.2 (text mode)\n");
+    vclear(); vputs("DannOS 0.3 (text mode)\n");
     input_init(640, 480);
     for (;;) {
         vputs("dannos> "); n = 0;
@@ -82,6 +88,7 @@ struct mbi {
 
 void kmain(u32 magic, struct mbi *m) {
     if (magic == 0x2BADB002 && (m->flags & 1)) mem_upper_kb = m->mem_upper;
+    boot_is_bios = magic == 0x2BADB002 && (m->flags & 2);   /* GRUB passes a BIOS boot device on BIOS only */
     if (magic == 0x2BADB002 && (m->flags & (1u << 12)) && m->fb_type == 1 && m->fb_addr_hi == 0 &&
         gfx_init(m->fb_addr_lo, m->fb_pitch, m->fb_width, m->fb_height, m->fb_bpp)) {
         input_init(gfx_w, gfx_h);

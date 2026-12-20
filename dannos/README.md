@@ -1,6 +1,17 @@
-# DannOS 0.2
+# DannOS 0.3 Rescue USB
 
-32-bit x86 hobby OS with a framebuffer GUI. Boots on BIOS and UEFI through GRUB.
+32-bit x86 hobby OS with a framebuffer GUI, plus a Rescue Hub that starts Hiren's BootCD PE, Clonezilla and Windows Setup. Boots on BIOS and UEFI through GRUB. Design notes: docs/ARCHITECTURE.md.
+
+## Rescue USB
+    make
+    sudo scripts/make-usb.sh /dev/sdX HBCD_PE_x64.iso clonezilla-live-*.iso Win11.iso
+
+Boot it, then open Rescue Hub on the desktop or pick a tool in the boot menu.
+- BIOS: Open, then Restart now, boots the tool straight away (GRUB reads a CMOS flag the desktop sets).
+- UEFI: Restart now returns to the boot menu and you pick the tool. GRUB has no CMOS reader on UEFI.
+- Hiren's tools are the ones inside its PE image. DannOS only launches it.
+
+Tested: DannOS desktop, Rescue Hub, confirm dialog and the BIOS handoff in QEMU (a missing ISO shows the fix message). Not tested: booting real Hiren's, Clonezilla and Windows images, and make-usb.sh on a real stick.
 
 ## Build and run
     make              # builds dannos.iso (hybrid BIOS + UEFI)
