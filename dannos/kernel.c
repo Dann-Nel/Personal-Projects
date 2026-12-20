@@ -20,9 +20,19 @@ void sys_reboot(void) {
     __asm__ volatile("lidt %0; int3" : : "m"(idt));
     for (;;) __asm__ volatile("hlt");
 }
+/* One-shot handoff to GRUB. BIOS: a CMOS bit (cmostest). UEFI: a signed note in low RAM that
+   survives the warm reset (memrw). GRUB clears it after reading, and falls back to the menu if it is absent. */
+#define MAILBOX 0x1000
+static const u32 mb_val[3] = {0x48495245, 0x434C4F4E, 0x57494E53};   /* HIRE CLON WINS */
 void sys_boot_tool(int tool) {
-    outb(0x70, 0x40);              /* CMOS byte 0x40, bit n = tool n (GRUB cmostest reads it) */
-    outb(0x71, (u8)(1 << tool));
+    if (boot_is_bios) {
+        outb(0x70, 0x40);              /* CMOS byte 0x40, bit n = tool n */
+        outb(0x71, (u8)(1 << tool));
+    } else {
+        volatile u32 *mb = (volatile u32 *)MAILBOX;
+        mb[0] = mb_val[tool];
+        mb[1] = ~mb_val[tool];
+    }
     sys_reboot();
 }
 void sys_shutdown(void) {
@@ -34,7 +44,7 @@ int shell_exec(const char *cmd, void (*out)(const char *)) {
     char b[16];
     if (streq(cmd, "help")) out("help clear about mem echo <text> reboot halt\n");
     else if (streq(cmd, "clear")) return 1;
-    else if (streq(cmd, "about")) out("DannOS 0.3 - x86 hobby OS, BIOS+UEFI, GUI\n");
+    else if (streq(cmd, "about")) out("DannOS 0.4 - x86 hobby OS, BIOS+UEFI, GUI\n");
     else if (streq(cmd, "mem")) { utoa(mem_upper_kb / 1024 + 1, b); out(b); out(" MB\n"); }
     else if (startswith(cmd, "echo ")) { out(cmd + 5); out("\n"); }
     else if (streq(cmd, "reboot")) sys_reboot();
@@ -62,7 +72,7 @@ static void vputc(char c) {
 static void vputs(const char *s) { while (*s) vputc(*s++); }
 static void text_shell(void) {
     char buf[80]; int n; Event e;
-    vclear(); vputs("DannOS 0.3 (text mode)\n");
+    vclear(); vputs("DannOS 0.4 (text mode)\n");
     input_init(640, 480);
     for (;;) {
         vputs("dannos> "); n = 0;
