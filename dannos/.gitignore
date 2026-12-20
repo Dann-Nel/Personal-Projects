@@ -1,0 +1,4 @@
+*.o
+dannos.bin
+dannos.iso
+iso/boot/dannos.bin
