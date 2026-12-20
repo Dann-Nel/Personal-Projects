@@ -1,90 +1,91 @@
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
+#include "common.h"
 
-#define VGA ((volatile u16 *)0xB8000)
-#define COLS 80
-#define ROWS 25
+u32 mem_upper_kb;
 
-static int cx, cy;
-static u8 color = 0x0F;
+u32 slen(const char *s) { u32 n = 0; while (s[n]) n++; return n; }
+int streq(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
+int startswith(const char *s, const char *p) { while (*p) if (*s++ != *p++) return 0; return 1; }
+void utoa(u32 v, char *buf) {
+    char t[12]; int n = 0;
+    do { t[n++] = '0' + v % 10; v /= 10; } while (v);
+    for (int i = 0; i < n; i++) buf[i] = t[n - 1 - i];
+    buf[n] = 0;
+}
 
-static inline u8 inb(u16 p) { u8 v; __asm__ volatile("inb %1,%0" : "=a"(v) : "Nd"(p)); return v; }
-static inline void outb(u16 p, u8 v) { __asm__ volatile("outb %0,%1" : : "a"(v), "Nd"(p)); }
-
-static void scroll(void) {
-    for (int i = 0; i < COLS * (ROWS - 1); i++) VGA[i] = VGA[i + COLS];
-    for (int i = COLS * (ROWS - 1); i < COLS * ROWS; i++) VGA[i] = (color << 8) | ' ';
-    cy = ROWS - 1;
-}
-static void cursor(void) {
-    u16 pos = cy * COLS + cx;
-    outb(0x3D4, 14); outb(0x3D5, pos >> 8);
-    outb(0x3D4, 15); outb(0x3D5, pos & 0xFF);
-}
-static void putc(char c) {
-    if (c == '\n') { cx = 0; cy++; }
-    else if (c == '\b') { if (cx > 0) { cx--; VGA[cy * COLS + cx] = (color << 8) | ' '; } }
-    else { VGA[cy * COLS + cx] = (color << 8) | (u8)c; if (++cx == COLS) { cx = 0; cy++; } }
-    if (cy >= ROWS) scroll();
-    cursor();
-}
-static void puts(const char *s) { while (*s) putc(*s++); }
-static void clear(void) {
-    for (int i = 0; i < COLS * ROWS; i++) VGA[i] = (color << 8) | ' ';
-    cx = cy = 0; cursor();
-}
-static int streq(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
-static int startswith(const char *s, const char *p) { while (*p) if (*s++ != *p++) return 0; return 1; }
-
-static const char map[128] = {
-    0,27,'1','2','3','4','5','6','7','8','9','0','-','=','\b','\t',
-    'q','w','e','r','t','y','u','i','o','p','[',']','\n',0,
-    'a','s','d','f','g','h','j','k','l',';','\'','`',0,'\\',
-    'z','x','c','v','b','n','m',',','.','/',0,'*',0,' '
-};
-static char getch(void) {
-    for (;;) {
-        if (inb(0x64) & 1) {
-            u8 sc = inb(0x60);
-            if (!(sc & 0x80) && sc < 128 && map[sc]) return map[sc];
-        }
-    }
-}
-static void reboot(void) {
-    while (inb(0x64) & 2) ;
+void sys_reboot(void) {
+    for (int i = 0; i < 100000 && (inb(0x64) & 2); i++) ;
     outb(0x64, 0xFE);
+    struct { u16 limit; u32 base; } __attribute__((packed)) idt = {0, 0};
+    __asm__ volatile("lidt %0; int3" : : "m"(idt));
     for (;;) __asm__ volatile("hlt");
 }
-static void halt(void) { outb(0x604, 0x00); outb(0xB004, 0x2000); for (;;) __asm__ volatile("cli; hlt"); }
+void sys_shutdown(void) {
+    outw(0x604, 0x2000); outw(0xB004, 0x2000); outw(0x4004, 0x3400);
+    for (;;) __asm__ volatile("cli; hlt");
+}
 
-static void shell(void) {
-    char buf[80]; int n;
+int shell_exec(const char *cmd, void (*out)(const char *)) {
+    char b[16];
+    if (streq(cmd, "help")) out("help clear about mem echo <text> reboot halt\n");
+    else if (streq(cmd, "clear")) return 1;
+    else if (streq(cmd, "about")) out("DannOS 0.2 - x86 hobby OS, BIOS+UEFI, GUI\n");
+    else if (streq(cmd, "mem")) { utoa(mem_upper_kb / 1024 + 1, b); out(b); out(" MB\n"); }
+    else if (startswith(cmd, "echo ")) { out(cmd + 5); out("\n"); }
+    else if (streq(cmd, "reboot")) sys_reboot();
+    else if (streq(cmd, "halt")) sys_shutdown();
+    else if (cmd[0]) { out("unknown command: "); out(cmd); out("\n"); }
+    return 0;
+}
+
+/* ---- VGA text fallback (BIOS only) ---- */
+#define VGA ((volatile u16 *)0xB8000)
+static int cx, cy;
+static void vcur(void) { u16 p = cy * 80 + cx; outb(0x3D4, 14); outb(0x3D5, p >> 8); outb(0x3D4, 15); outb(0x3D5, p & 255); }
+static void vclear(void) { for (int i = 0; i < 80 * 25; i++) VGA[i] = 0x0F00 | ' '; cx = cy = 0; vcur(); }
+static void vputc(char c) {
+    if (c == '\n') { cx = 0; cy++; }
+    else if (c == '\b') { if (cx) { cx--; VGA[cy * 80 + cx] = 0x0F00 | ' '; } }
+    else { VGA[cy * 80 + cx] = 0x0F00 | (u8)c; if (++cx == 80) { cx = 0; cy++; } }
+    if (cy >= 25) {
+        for (int i = 0; i < 80 * 24; i++) VGA[i] = VGA[i + 80];
+        for (int i = 80 * 24; i < 80 * 25; i++) VGA[i] = 0x0F00 | ' ';
+        cy = 24;
+    }
+    vcur();
+}
+static void vputs(const char *s) { while (*s) vputc(*s++); }
+static void text_shell(void) {
+    char buf[80]; int n; Event e;
+    vclear(); vputs("DannOS 0.2 (text mode)\n");
+    input_init(640, 480);
     for (;;) {
-        color = 0x0A; puts("dannos> "); color = 0x0F;
-        n = 0;
+        vputs("dannos> "); n = 0;
         for (;;) {
-            char c = getch();
-            if (c == '\n') { putc('\n'); break; }
-            if (c == '\b') { if (n) { n--; putc('\b'); } continue; }
-            if (n < 78) { buf[n++] = c; putc(c); }
+            if (!input_poll(&e) || e.type != EV_KEY) continue;
+            if (e.ch == '\n') { vputc('\n'); break; }
+            if (e.ch == '\b') { if (n) { n--; vputc('\b'); } continue; }
+            if (n < 78) { buf[n++] = e.ch; vputc(e.ch); }
         }
         buf[n] = 0;
-        if (streq(buf, "help")) puts("help clear about tools echo <text> reboot halt\n");
-        else if (streq(buf, "clear")) clear();
-        else if (streq(buf, "about")) puts("DannOS 0.1 - 32-bit x86 hobby kernel, VGA text, PS/2 keyboard\n");
-        else if (streq(buf, "tools")) puts("Rescue toolkit (Hiren's PE, Clonezilla, Windows setup) is the Ventoy USB in ../multiboot-usb\n");
-        else if (startswith(buf, "echo ")) { puts(buf + 5); putc('\n'); }
-        else if (streq(buf, "reboot")) reboot();
-        else if (streq(buf, "halt")) halt();
-        else if (n) { puts("unknown command: "); puts(buf); putc('\n'); }
+        if (shell_exec(buf, vputs)) vclear();
     }
 }
 
-void kmain(u32 magic, u32 info) {
-    (void)info;
-    clear();
-    color = 0x0B; puts("DannOS 0.1\n"); color = 0x0F;
-    puts(magic == 0x2BADB002 ? "Booted via multiboot. Type help.\n\n" : "Warning: not booted via multiboot.\n\n");
-    shell();
+struct mbi {
+    u32 flags, mem_lower, mem_upper, boot_device, cmdline, mods_count, mods_addr, syms[4],
+        mmap_length, mmap_addr, drives_length, drives_addr, config_table, loader_name, apm_table,
+        vbe_control_info, vbe_mode_info;
+    u16 vbe_mode, vbe_interface_seg, vbe_interface_off, vbe_interface_len;
+    u32 fb_addr_lo, fb_addr_hi, fb_pitch, fb_width, fb_height;
+    u8 fb_bpp, fb_type;
+} __attribute__((packed));
+
+void kmain(u32 magic, struct mbi *m) {
+    if (magic == 0x2BADB002 && (m->flags & 1)) mem_upper_kb = m->mem_upper;
+    if (magic == 0x2BADB002 && (m->flags & (1u << 12)) && m->fb_type == 1 && m->fb_addr_hi == 0 &&
+        gfx_init(m->fb_addr_lo, m->fb_pitch, m->fb_width, m->fb_height, m->fb_bpp)) {
+        input_init(gfx_w, gfx_h);
+        gui_run();
+    }
+    text_shell();
 }
