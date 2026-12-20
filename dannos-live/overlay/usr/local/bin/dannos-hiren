@@ -1,0 +1,26 @@
+#!/bin/bash
+# dannos-hiren [ro|rw]: run Hiren's BootCD PE in a QEMU window with the real disks attached.
+mode="${1:-ro}"
+iso=$(dannos-findiso HBCD_PE_x64.iso) || exit 3
+
+# The disk the desktop booted from stays out of the guest.
+src=$(findmnt -no SOURCE /run/live/medium 2>/dev/null)
+boot_disk=""
+[ -n "$src" ] && boot_disk=$(lsblk -no PKNAME "$src" 2>/dev/null | head -1)
+
+args=(-name "Hiren's BootCD PE" -machine q35 -m "${HIREN_RAM:-4096}" -smp 2
+      -bios /usr/share/ovmf/OVMF.fd -vga std -display gtk
+      -device qemu-xhci -device usb-tablet -device usb-kbd -nic user,model=e1000e)
+if [ -w /dev/kvm ]; then args+=(-enable-kvm -cpu host); else args+=(-cpu max); fi
+args+=(-device ich9-ahci,id=ahci
+       -drive "file=$iso,media=cdrom,if=none,id=cd,readonly=on" -device ide-cd,drive=cd,bus=ahci.0 -boot d)
+n=1
+for d in /sys/block/*; do
+    b=$(basename "$d")
+    case "$b" in loop*|ram*|sr*|dm-*|zram*|nbd*) continue ;; esac
+    [ "$b" = "$boot_disk" ] && continue
+    ro=""; [ "$mode" = ro ] && ro=",readonly=on"
+    args+=(-drive "file=/dev/$b,format=raw,if=none,id=d$n,cache=none$ro" -device "ide-hd,drive=d$n,bus=ahci.$n")
+    n=$((n + 1)); [ "$n" -gt 5 ] && break
+done
+exec qemu-system-x86_64 "${args[@]}"

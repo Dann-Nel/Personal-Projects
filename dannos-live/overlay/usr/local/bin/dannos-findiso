@@ -1,0 +1,13 @@
+#!/bin/bash
+# dannos-findiso NAME: print the path of /iso/NAME on the Rescue drive, or exit 1.
+name="$1"
+for d in /run/live/medium/iso /media/rescue/iso /media/*/iso /mnt/*/iso; do
+    [ -f "$d/$name" ] && { echo "$d/$name"; exit 0; }
+done
+dev=$(lsblk -rno PATH,LABEL 2>/dev/null | awk '$2=="RESCUE"{print $1; exit}')
+if [ -n "$dev" ]; then
+    sudo mkdir -p /media/rescue
+    mountpoint -q /media/rescue || sudo mount -o ro "$dev" /media/rescue
+    [ -f "/media/rescue/iso/$name" ] && { echo "/media/rescue/iso/$name"; exit 0; }
+fi
+exit 1

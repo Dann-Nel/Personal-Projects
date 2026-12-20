@@ -1,0 +1,12 @@
+#!/bin/bash
+# dannos-reboot-to ENTRY: set GRUB's next boot entry (grubenv on the DANNOS partition), then restart.
+name="$1"
+dev=$(lsblk -rno PATH,LABEL 2>/dev/null | awk '$2=="DANNOS"{print $1; exit}')
+[ -n "$dev" ] || exit 4
+m=$(mktemp -d)
+sudo mount "$dev" "$m" || exit 4
+env="$m/boot/grub/grubenv"
+[ -f "$env" ] || sudo grub-editenv "$env" create
+sudo grub-editenv "$env" set next_entry="$name" || { sudo umount "$m"; exit 4; }
+sudo umount "$m"
+exec sudo systemctl reboot

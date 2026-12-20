@@ -1,0 +1,63 @@
+# Panel
+rounded = 0
+border_width = 1
+border_sides = T
+background_color = #070A11 92
+border_color = #FFFFFF 14
+background_color_hover = #070A11 92
+border_color_hover = #FFFFFF 14
+background_color_pressed = #070A11 92
+border_color_pressed = #FFFFFF 14
+# Task button
+rounded = 10
+border_width = 0
+background_color = #FFFFFF 10
+border_color = #FFFFFF 0
+background_color_hover = #FFFFFF 22
+border_color_hover = #FFFFFF 0
+background_color_pressed = #FFFFFF 30
+border_color_pressed = #FFFFFF 0
+# Active task button
+rounded = 10
+border_width = 0
+background_color = #4F8CFF 45
+border_color = #FFFFFF 0
+background_color_hover = #4F8CFF 60
+border_color_hover = #FFFFFF 0
+background_color_pressed = #4F8CFF 70
+border_color_pressed = #FFFFFF 0
+
+panel_items = TSC
+panel_size = 100% 52
+panel_margin = 0 0
+panel_padding = 12 8 12
+panel_background_id = 1
+panel_position = bottom center horizontal
+panel_layer = top
+panel_monitor = all
+wm_menu = 1
+strut_policy = follow_size
+
+taskbar_mode = single_desktop
+taskbar_padding = 0 0 8
+taskbar_background_id = 0
+task_text = 1
+task_icon = 1
+task_centered = 0
+task_maximum_size = 190 36
+task_padding = 12 6 8
+task_font = Inter 10
+task_font_color = #A0AABB 100
+task_active_font_color = #EEF1F5 100
+task_background_id = 2
+task_active_background_id = 3
+
+systray_padding = 6 4 6
+systray_background_id = 0
+systray_icon_size = 22
+
+time1_format = %H:%M
+time1_font = Inter Semi-Bold 11
+clock_font_color = #EEF1F5 100
+clock_padding = 12 0
+clock_background_id = 0

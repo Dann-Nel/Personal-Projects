@@ -1,0 +1,2 @@
+# Keep the Rescue Hub running. Closing it reopens it.
+( while true; do dannos-hub; sleep 1; done ) &

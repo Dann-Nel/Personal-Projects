@@ -1,0 +1,4 @@
+#!/bin/bash
+# dannos-clonezilla: Clonezilla in a terminal window.
+exec xterm -T Clonezilla -geometry 118x34 -fa 'DejaVu Sans Mono' -fs 11 -bg '#11141a' -fg '#d8dce2' \
+     -e sudo clonezilla
