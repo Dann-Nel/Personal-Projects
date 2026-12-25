@@ -8,14 +8,14 @@ body{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-
 .menu #hud,.menu #touch{display:none}
 #hud b{font-weight:800}
 #map{position:absolute;left:18px;top:18px;width:150px;height:150px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(8,13,16,.5)}
-#hud svg,#touch svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.f{fill:currentColor;stroke:none}
+#hud svg,#touch svg{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.f{fill:currentColor;stroke:none}
 #top,#life,#kit>div:not(#pace),#feed div{background:var(--pan);border:1px solid var(--line);border-radius:3px;transition:opacity .4s}
 #map{transition:opacity .4s}.calm :is(#life,#kit>div,#map){opacity:.8}
 #top{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;height:44px}
 #top>b{font-size:29px;line-height:42px;width:56px;text-align:center;font-variant-numeric:tabular-nums}
 #s0{color:#5fe9dd}#s1{color:#ff7d9c}
 .crew{display:flex;align-items:center;gap:7px;padding:0 12px}
-.crew i{width:22px;height:22px;color:var(--us)}.crew svg{width:22px;height:22px;display:block}.them i{color:var(--them)}.crew i.x{color:rgba(255,255,255,.22)}
+.crew i{width:32px;height:32px;border-bottom:3px solid var(--us)}.crew img{width:32px;height:29px;object-fit:cover;display:block}.them i{border-color:var(--them)}.crew i.x{filter:grayscale(1) brightness(.4)}
 #node{width:158px;display:grid;align-content:center;text-align:center;font-size:15px;line-height:1.2;border:solid var(--line);border-width:0 1px}
 #node i{display:block;height:3px;margin:5px 14px 0;background:rgba(255,255,255,.18)}#node u{display:block;height:100%;width:0}
 #feed{position:absolute;right:18px;top:18px;display:grid;gap:4px;justify-items:end;font-size:17px}
@@ -35,7 +35,7 @@ body{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-
 #cross em.k{--c:var(--them);transform:scale(1.35)}
 #prompt{position:absolute;left:0;right:0;top:72px;padding:0 16px;text-align:center;font-size:19px;text-shadow:0 1px 4px #000}
 #life{position:absolute;left:18px;bottom:18px;width:290px;display:flex;gap:12px;align-items:center;padding:9px 14px 11px 10px}
-#life>div{flex:1}.face{width:46px;height:46px;color:#cfe3e4;padding:6px;background:rgba(255,255,255,.07);border-radius:2px}
+#life>div{flex:1}.face{width:46px;height:46px;color:#cfe3e4;object-fit:cover;border-radius:2px}
 #life b{font-size:35px;line-height:1;font-variant-numeric:tabular-nums}#life em{font-style:normal;font-size:18px;margin-left:8px;color:#8fd0ff}#life span{float:right;font-size:16px;line-height:35px;color:#b9c9cb}
 .bar{height:3px;background:rgba(255,255,255,.16);margin-top:4px}.bar.hp{height:5px}.bar i{display:block;height:100%;background:#fff;transform-origin:left}
 #life .sh i{background:#7cc7ff}#life.low b{color:#ff5a5a}#life.low .hp i{background:#ff4d4d}#life.heal .hp i{background:#5fe08a}
@@ -89,7 +89,7 @@ dl{margin:0 0 auto;display:grid;gap:3px;font-size:15px}dl div{display:grid;grid-
 .touch #life{left:calc(50% - 82px);transform:translateX(-50%) scale(.68);bottom:8px;transform-origin:bottom;width:240px}.touch #map{width:92px;height:92px;left:10px;top:10px}
 .touch #feed{right:66px;font-size:14px}.touch #prompt{font-size:14px;top:52px;padding:0 120px}
 @media(max-width:760px){#top .crew{display:none}#top>b{width:50px}#node{width:112px}#menu{clip-path:none;width:100%;padding-right:20px;background:rgba(16,24,27,.93)}#top{left:calc(50% + 24px)}#life{width:210px}#kit>div[data-k]{width:46px}#ammo svg{display:none!important}.touch #feed{right:10px;top:66px}}
-@media(orientation:portrait){.touch #kit,.touch #life{bottom:262px}.touch #prompt{top:56%}}
+@media(orientation:portrait){.touch #kit,.touch #life{bottom:262px}.touch #prompt{top:112px;padding:0 16px}}
 @media(max-height:460px){.touch #top{transform:translateX(-50%) scale(.8);transform-origin:top;top:8px}h1{font-size:46px}#menu{gap:10px}}
 @media(prefers-reduced-motion:reduce){#call div,.num{animation-timing-function:steps(1)}}
 @media(hover:hover) and (pointer:fine){#top,#life,#kit>div:not(#pace){backdrop-filter:blur(7px) saturate(1.2)}}

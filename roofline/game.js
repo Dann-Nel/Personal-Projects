@@ -1,7 +1,8 @@
 // Draws a Match: input, camera, effects, HUD and sound.
 import * as THREE from 'three';
-import { Match, lookDir, EYE, DAM_R, NODE_R } from './sim.js';
-import { buildWorld, makeFigure, makeViewmodel, TEAM } from './world.js';
+import { Match, castWorld, lookDir, EYE, DAM_R, NODE_R } from './sim.js';
+import { buildWorld, loadArt, makeFigure, makeViewmodel, TEAM } from './world.js';
+import { poseBody } from './people.js';
 import { makePost } from './post.js';
 
 const $ = s => document.querySelector(s), { PI, sin, cos, abs, min, max, hypot, atan2, exp, random } = Math;
@@ -24,7 +25,7 @@ function fit() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(r
 addEventListener('resize', fit);
 
 let match = new Match({ human: false, seed: 3 }), me = null, playing = false, paused = false;
-const world = buildWorld(scene, renderer, match.town, lite), vm = makeViewmodel();
+const art = loadArt(renderer, lite), world = buildWorld(scene, renderer, match.town, lite), vm = makeViewmodel();
 camera.add(vm.root);
 fit();
 
@@ -85,7 +86,7 @@ const columns = Array.from({ length: 4 }, () => {
 let figs = [], shake = 0, kick = 0, step = 0;
 
 function dress() { // one figure, rope and name tag per character
-  for (const f of figs) { scene.remove(f.g, f.rope); f.g.traverse(o => o.geometry?.dispose()); f.tag.remove(); }
+  for (const f of figs) { scene.remove(f.g, f.rope); f.g.traverse(o => { o.geometry?.dispose(); o.skeleton?.dispose(); }); f.tag.remove(); }
   figs = match.chars.map(c => {
     const f = makeFigure(c.kind, c.team); f.c = c; f.rope = new THREE.Mesh(ropeG, ropeM); f.rope.visible = false; f.rope.frustumCulled = false;
     f.tag = document.createElement('div'); f.tag.className = `tag t${c.team}`; f.tag.innerHTML = '<span></span><i><u></u></i>'; f.tag.firstChild.textContent = c.name;
@@ -96,7 +97,7 @@ function dress() { // one figure, rope and name tag per character
   const meshes = [...world.stalls.values()]; world.stalls.clear();
   match.solids.filter(s => s.kind === 'stall').forEach((s, i) => { meshes[i].visible = true; world.stalls.set(s, meshes[i]); });
   for (const c of columns) c.t = c.warn = 0;
-  ['us', 'them'].forEach((k, t) => { $('.' + k).innerHTML = match.chars.filter(c => c.team === t).map(c => `<i><svg><use href="#i-${c.kind}"/></svg></i>`).join(''); });
+  ['us', 'them'].forEach((k, t) => { $('.' + k).innerHTML = match.chars.filter(c => c.team === t).map(c => `<i><img src="assets/characters/${c.kind}-face.jpg" alt=""></i>`).join(''); });
 }
 
 /* ---------- sound, all synthesised ---------- */
@@ -261,7 +262,7 @@ function hud() {
   for (const f of figs) {
     const c = f.c; if (c === me || c.dead) { f.tag.style.display = 'none'; f.seen = false; continue; }
     if (c.team !== me.team && (f.look = (f.look || 0) - 1) < 0) { f.look = 6; f.seen = match.sees(me, c); }
-    if (c.team === me.team || f.seen) { project({ x: c.pos.x, y: c.pos.y + 2.15, z: c.pos.z }, f.tag); f.bar.style.width = c.hp / c.role.hp * 100 + '%'; } else f.tag.style.display = 'none';
+    if (c.team === me.team || f.seen) { project({ x: c.pos.x, y: c.pos.y + f.at.head.y + 0.45, z: c.pos.z }, f.tag); f.bar.style.width = c.hp / c.role.hp * 100 + '%'; } else f.tag.style.display = 'none';
   }
   const far = hypot(me.pos.x, me.pos.z), g = $('#goal');
   if (far > NODE_R + 2) { project({ x: 0, y: 3, z: 0 }, g, true); g.lastChild.textContent = Math.round(far) + ' m'; g.style.color = n.owner < 0 ? '#fff' : n.owner ? '#ff7d9c' : '#49e4d7'; } else g.style.display = 'none';
@@ -282,7 +283,7 @@ const near = (p, r, k) => { shake = max(shake, k * clamp(1 - camera.position.dis
 const on = {
   shot({ c, p, n }) {
     const a = muzzle(c), b = new V3(p.x, p.y, p.z); ti = (ti + 1) % TN; shots[ti] = { a, b, d: a.distanceTo(b), t: 0 }; tracers.setColorAt(ti, c1.set(c.team ? 0xff6a7c : 0xffd9a0).multiplyScalar(4)); tracers.instanceColor.needsUpdate = true;
-    if (c === me) { kick = 1; twist = (random() - 0.5) * 0.05; vm.flash.material.opacity = 1; vm.light.intensity = 26; vm.flash.rotation.z = random() * 6;
+    if (c === me) { kick = 1; twist = (random() - 0.5) * 0.05; vm.flash.material.opacity = 1; vm.flash.geometry = vm.looks[random() * 2 | 0]; vm.light.intensity = 26; vm.flash.rotation.z = random() * 6;
       { const p0 = vm.gun.localToWorld(new V3(0.04, 0.03, -0.1)), rt = new V3(1, 0, 0).applyQuaternion(camera.quaternion); si = (si + 1) % SN; brass[si] = { p: p0, v: rt.multiplyScalar(1.7 + random()).add(v1.set(me.vel.x, me.vel.y + 1.8 + random(), me.vel.z)), r: new THREE.Euler(random() * 6, random() * 6, PI / 2), t: 1.4 }; }
       puff(a, { n: 1, speed: 0.5, up: 0.5, size: 0.14, grow: 0.7, life: 0.4, color: 0xd8d4cc, alpha: 0.16 });
        look.pitch = min(1.52, look.pitch + 0.0032); look.yaw += (random() - 0.5) * 0.003; sound({ noise: 3800, to: 300, dur: 0.13, vol: 0.34 }); sound({ tone: 190, to: 50, dur: 0.09, vol: 0.4, type: 'triangle' }); }
@@ -334,16 +335,14 @@ function rope(f, from) {
 }
 function pose(f, dt) {
   const c = f.c, g = f.g; g.visible = !c.dead && c !== me; if (!g.visible) { f.rope.visible = false; return; }
-  g.position.set(c.pos.x, c.pos.y, c.pos.z); g.rotation.order = 'YXZ'; g.rotation.y = c.yaw; const sp = hypot(c.vel.x, c.vel.z); f.phase += sp * dt * 1.7;
-  f.lean = (f.lean || 0) + ((c.ground ? 0 : clamp(sp * 0.03, 0, 0.4)) - (f.lean || 0)) * min(1, dt * 8); g.rotation.x = -f.lean;
-  const s = c.ground ? sin(f.phase) * min(1, sp / 5) * 0.75 : 0; f.L.rotation.x = c.ground ? s : -0.55; f.R.rotation.x = c.ground ? -s : -0.95;
-  f.arms.rotation.x = c.pitch * 0.9 + f.lean; f.head.rotation.x = c.pitch * 0.7 + f.lean; f.arms.position.y = 1.42 + abs(s) * 0.03;
+  g.position.set(c.pos.x, c.pos.y, c.pos.z); g.rotation.y = c.yaw; const s = sin(c.yaw), k = cos(c.yaw);
+  poseBody(f, dt, { v: v1.set(c.vel.x * k - c.vel.z * s, c.vel.y, c.vel.x * s + c.vel.z * k), ground: c.ground, pitch: c.pitch, t: clock });
   for (const j of f.flames) { j.visible = c.jetting; j.scale.y = 0.7 + random() * 0.7; }
   if (c.jetting && random() < dt * 24) puff({ x: c.pos.x, y: c.pos.y + 0.6, z: c.pos.z }, { n: 1, speed: 0.6, up: -3, size: 0.3, grow: 1.2, life: 0.5, color: 0xffffff, alpha: 0.35 });
   if (c.healing && random() < dt * 14) puff({ x: c.healing.pos.x, y: c.healing.pos.y + 1, z: c.healing.pos.z }, { n: 1, speed: 0.3, up: 1.6, size: 0.16, life: 0.7, color: 0x5fe08a, spread: 1 });
   rope(f, v1.set(c.pos.x - cos(c.yaw) * 0.3, c.pos.y + 1.4, c.pos.z + sin(c.yaw) * 0.3));
 }
-let roll = 0, bob = 0, aim = 0, swayX = 0, swayY = 0, lyaw = 0, lpitch = 0, armUp = 0, breath = 0, twist = 0, tilt = 0, drop = 0;
+let roll = 0, bob = 0, aim = 0, swayX = 0, swayY = 0, lyaw = 0, lpitch = 0, armUp = 0, breath = 0, twist = 0, tilt = 0, drop = 0, brace = 0, swap = 0;
 // Portrait phones need a taller view to see as much to the sides.
 function setFov(f) { if (camera.aspect < 1) f = min(100, f * 1.2); if (abs(camera.fov - f) > 0.02) { camera.fov = f; camera.updateProjectionMatrix(); } pm.uniforms.k.value = renderer.domElement.height / (2 * Math.tan(f * PI / 360)); }
 function view(dt, t) {
@@ -351,21 +350,48 @@ function view(dt, t) {
   if (me.dead) { const k = min(1, (5 - me.respawn) / 1.5); camera.position.set(me.pos.x + sin(look.yaw) * 5 * k, me.pos.y + EYE + 4 * k, me.pos.z + cos(look.yaw) * 5 * k); camera.rotation.set(-0.5 * k, look.yaw, 0, 'YXZ'); vm.root.visible = false; setFov(74); return; }
   vm.root.visible = true; const sp = hypot(me.vel.x, me.vel.z), e = k => 1 - exp(-k * dt), rx = cos(look.yaw), rz = -sin(look.yaw);
   bob += me.ground ? sp * dt * 1.55 : 0; step -= step * e(9); shake = max(0, shake - dt * 1.8); kick *= exp(-16 * dt);
-  const side = me.vel.x * rx + me.vel.z * rz, wall = me.sliding && me.wall ? Math.sign(me.wall.x * rx + me.wall.z * rz) * -0.14 : 0;
-  roll += ((calm ? 0 : clamp(-side * 0.0065, -0.13, 0.13) + wall) - roll) * e(7); const sh = calm ? 0 : shake * shake * 0.09;
+  const side = me.vel.x * rx + me.vel.z * rz, wall = me.sliding && me.wall ? Math.sign(me.wall.x * rx + me.wall.z * rz) * -0.26 : 0;
+  roll += ((calm ? 0 : clamp(-side * 0.0065, -0.13, 0.13) + (calm ? 0 : wall)) - roll) * e(7); const sh = calm ? 0 : shake * shake * 0.09;
   camera.position.set(me.pos.x, me.pos.y + EYE + step + (calm ? 0 : sin(bob * 2) * 0.028 * min(1, sp / 6)), me.pos.z);
   camera.rotation.set(look.pitch + (random() - 0.5) * sh, look.yaw + (random() - 0.5) * sh, roll + (random() - 0.5) * sh, 'YXZ');
-  aim += ((me.inp.aim ? 1 : 0) - aim) * e(16); setFov((74 + (calm ? 0 : clamp((hypot(sp, me.vel.y) - 9) * 0.75, 0, 13))) * (1 - aim * 0.3));
+  aim += ((me.inp.aim ? 1 : 0) - aim) * e(16); setFov((74 + (calm ? 0 : clamp((hypot(sp, me.vel.y) - 9) * 0.75, 0, 18))) * (1 - aim * 0.3));
   // the gun lags behind the look, dips while reloading and centres when aiming
   swayX += (clamp((look.yaw - lyaw) * 1.4, -0.09, 0.09) - swayX) * e(12); swayY += (clamp((look.pitch - lpitch) * 1.4, -0.09, 0.09) - swayY) * e(12); lyaw = look.yaw; lpitch = look.pitch;
-  breath += dt * (1.5 + sp * 0.06); tilt += ((me.sliding ? wall * 2.6 : me.hook ? 0.2 : me.dashT > 0 ? -0.14 : 0) - tilt) * e(9); drop += ((me.jetting ? -0.02 : me.ground ? 0 : 0.012) - drop) * e(6); vm.light.intensity *= exp(-30 * dt);
+  breath += dt * (1.5 + sp * 0.06); tilt += ((me.sliding ? wall * 1.4 : me.hook ? 0.2 : me.dashT > 0 ? -0.14 : 0) - tilt) * e(9); drop += ((me.jetting ? -0.02 : me.ground ? 0 : 0.012) - drop) * e(6); vm.light.intensity *= exp(-30 * dt);
   const h = 1 - aim, g = vm.gun, rl = me.reloadT > 0 ? sin(clamp((1.5 - me.reloadT) / 1.5, 0, 1) * PI) : 0, hip = camera.aspect < 1 ? 0.13 : 0.2;
   g.position.set(hip * h + sin(bob) * 0.008 * h + swayX * 0.5, -0.19 * h - 0.128 * aim + drop * h + sin(breath) * 0.0028 * (1 - aim * 0.7) + abs(cos(bob)) * 0.008 * h - swayY * 0.4 - rl * 0.13 + clamp(-me.vel.y * 0.0016, -0.03, 0.03) * h, -0.56 + kick * 0.05 + aim * 0.19);
   g.rotation.set(kick * 0.045 * (1 - aim * 0.7) + swayY * 0.6 - rl * 0.75, 0.06 * h + swayX * 0.8, 0.05 * h + roll * 0.6 + rl * 0.55 + tilt * h + twist * kick + sin(breath * 0.5) * 0.004);
   vm.flash.material.opacity *= exp(-38 * dt); armUp += ((me.hook ? 1 : 0) - armUp) * e(14); vm.left.visible = armUp > 0.02; vm.support.visible = armUp < 0.5;
-  vm.left.position.set(-0.05 - hip, -0.62 + armUp * 0.52, -0.46); vm.left.rotation.set(-0.7, 0.3, 0.3);
+  vm.left.position.set(-0.05 - hip, -0.62 + armUp * 0.52, -0.46); vm.left.rotation.set(-0.7, 0.3, 0.3); vm.fore.rotation.set(0, 0, 0);
+  bracing(dt, e);
+}
+// Sliding down a wall: the free hand presses on it. On a right-hand wall the whole rig mirrors, so the gun changes hands behind a short dip.
+const wn = new V3(), wf = new V3(), wp = new V3(), wx = new V3(), DOWN = new V3(0, -1, 0);
+function bracing(dt, e) {
+  const on = me.sliding && me.wall && !me.hook; let d = 9;
+  if (on) {
+    wn.set(me.wall.x, 0, me.wall.z).normalize(); wf.set(0, 0, -1).applyQuaternion(camera.quaternion).setY(0); wf.addScaledVector(wn, -wf.dot(wn)).normalize();
+    wp.copy(camera.position).addScaledVector(wf, 0.5); wp.y -= 0.06; d = castWorld(match.solids, wp, { x: -wn.x, y: 0, z: -wn.z }, 2).t;
+    const side = wn.x * cos(look.yaw) - wn.z * sin(look.yaw) < 0 ? -1 : 1; // -1: the wall is on the right
+    if (vm.root.scale.x !== side) { if (brace < 0.1) { vm.root.scale.x = side; swap = 1; } d = 9; }
+  } else if (vm.root.scale.x < 0 && brace < 0.05) { vm.root.scale.x = 1; swap = 1; }
+  swap = max(0, swap - dt * 5); vm.gun.position.y -= swap * 0.3; brace += ((d < 1.1 ? 1 : 0) - brace) * e(16);
+  if (d < 1.1) {
+    wp.addScaledVector(wn, 0.03 - d); if (random() < dt * 40) { puff(wp, { n: 1, speed: 1, dir: wn, up: 1.5, size: 0.12, grow: 0.8, life: 0.5, color: 0xd9c6a5, alpha: 0.4 }); puff(wp, { n: 1, speed: 2.5, dir: wn, up: 2, size: 0.02, life: 0.3, color: 0xffd27a, g: 12, glow: 5 }); }
+  }
+  if (brace < 0.02 || armUp > 0.5) return;
+  if (on && d < 1.1) { // into the rig's own space
+    q1.copy(camera.quaternion).invert(); const m = vm.root.scale.x; for (const v of [wp.sub(camera.position), wn, wf.multiplyScalar(0.45).setY(0.9)]) { v.applyQuaternion(q1); v.x *= m; }
+    wf.addScaledVector(wn, -wf.dot(wn)).normalize(); wx.crossVectors(wf, wn); vm.hold ??= new THREE.Quaternion(); vm.hold.setFromRotationMatrix(m1.makeBasis(wx, wf, wn)); (vm.palm ??= new V3()).copy(wp);
+  }
+  if (!vm.palm) return;
+  vm.left.visible = true; vm.support.visible = false; vm.left.quaternion.copy(vm.hold); vm.left.position.copy(vm.palm).lerp(v1.set(-0.3, -0.7, -0.3), 1 - brace);
+  vm.fore.quaternion.setFromUnitVectors(DOWN, v1.set(-0.24, -0.5, 0.15).sub(vm.left.position).applyQuaternion(q1.copy(vm.hold).invert()).normalize());
 }
 function effects(dt, t) {
+  post.look.t.value = t; let hot = 0; for (const f of figs) if (hot < 3 && f.g.visible && f.c.jetting) { // hot air behind the nearest jets
+    f.flames[0].getWorldPosition(v1); const d = v1.distanceTo(camera.position); v1.project(camera); if (v1.z < 1 && d < 40) post.look.heat.value[hot++].set(v1.x / 2 + 0.5, v1.y / 2 + 0.5, clamp(3 / d, 0, 1)); }
+  for (; hot < 3; hot++) post.look.heat.value[hot].z = 0;
   world.time.value = t; world.ripple.offset.set(t * 0.012, t * 0.02);
   for (const a of world.falls) if (random() < dt * (lite ? 5 : 11)) puff({ x: cos(a) * (DAM_R - 2.5), y: 1, z: sin(a) * (DAM_R - 2.5) }, { n: 1, speed: 1.4, up: 1, size: 3, grow: 2.4, life: 2.6, color: 0xe8f2f6, alpha: 0.2, spread: 4, tall: 0.3 });
   for (const a of world.falls) if (random() < dt * 14) puff({ x: cos(a) * (DAM_R - 2.6), y: 0.4, z: sin(a) * (DAM_R - 2.6) }, { n: 2, speed: 2.4, up: 3.4, size: 0.1, life: 0.6, color: 0xf6fcff, alpha: 0.75, g: 11, spread: 4, tall: 0.1 });
@@ -424,5 +450,5 @@ function frame(now) {
 }
 dress(); vm.root.visible = false; view(0.016, 0);
 renderer.setRenderTarget(post.main.rt); const ready = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null);
-ready.finally(() => { $('#play').disabled = false; $('#play').textContent = 'Play'; requestAnimationFrame(t => { last = t; frame(t); }); });
+Promise.allSettled([ready, art]).then(() => { $('#play').disabled = false; $('#play').textContent = 'Play'; requestAnimationFrame(t => { last = t; frame(t); }); });
 if (location.hash === '#test') window.game = { get match() { return match; }, get me() { return me; }, look, keys, info: renderer.info, get ratio() { return ratio; } };
