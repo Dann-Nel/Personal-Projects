@@ -337,6 +337,7 @@ function pose(f, dt) {
   const c = f.c, g = f.g; g.visible = !c.dead && c !== me; if (!g.visible) { f.rope.visible = false; return; }
   g.position.set(c.pos.x, c.pos.y, c.pos.z); g.rotation.y = c.yaw; const s = sin(c.yaw), k = cos(c.yaw);
   poseBody(f, dt, { v: v1.set(c.vel.x * k - c.vel.z * s, c.vel.y, c.vel.x * s + c.vel.z * k), ground: c.ground, pitch: c.pitch, t: clock });
+  if (f.barrels) { f.spin = (f.spin || 0) + ((c.inp.fire ? 26 : 0) - (f.spin || 0)) * min(1, dt * 5); f.barrels.rotation.z += f.spin * dt; } // Anvil's barrels wind up and run down
   for (const j of f.flames) { j.visible = c.jetting; j.scale.y = 0.7 + random() * 0.7; }
   if (c.jetting && random() < dt * 24) puff({ x: c.pos.x, y: c.pos.y + 0.6, z: c.pos.z }, { n: 1, speed: 0.6, up: -3, size: 0.3, grow: 1.2, life: 0.5, color: 0xffffff, alpha: 0.35 });
   if (c.healing && random() < dt * 14) puff({ x: c.healing.pos.x, y: c.healing.pos.y + 1, z: c.healing.pos.z }, { n: 1, speed: 0.3, up: 1.6, size: 0.16, life: 0.7, color: 0x5fe08a, spread: 1 });
@@ -386,7 +387,7 @@ function bracing(dt, e) {
   }
   if (!vm.palm) return;
   vm.left.visible = true; vm.support.visible = false; vm.left.quaternion.copy(vm.hold); vm.left.position.copy(vm.palm).lerp(v1.set(-0.3, -0.7, -0.3), 1 - brace);
-  vm.fore.quaternion.setFromUnitVectors(DOWN, v1.set(-0.24, -0.5, 0.15).sub(vm.left.position).applyQuaternion(q1.copy(vm.hold).invert()).normalize());
+  vm.fore.quaternion.setFromUnitVectors(DOWN, v1.set(-0.24, -0.5, 0.15).sub(vm.left.position).applyQuaternion(q1.copy(vm.hold).invert()).sub(vm.fore.position).normalize());
 }
 function effects(dt, t) {
   post.look.t.value = t; let hot = 0; for (const f of figs) if (hot < 3 && f.g.visible && f.c.jetting) { // hot air behind the nearest jets
@@ -448,7 +449,8 @@ function frame(now) {
   // Drop resolution on machines that cannot keep up.
   if (raw < 0.2) { slow += (raw - slow) * 0.03; lagging = slow > 0.0225 ? lagging + 1 : 0; if (lagging > 90 && (ratio > LOW || post.main.ao)) { if (ratio > LOW) ratio = max(LOW, ratio * 0.87); else post.main.ao = false; lagging = 0; fit(); } }
 }
+try { await art; } catch (e) { $('#play').textContent = 'Could not load. Please reload'; throw e; } // figures need their models
 dress(); vm.root.visible = false; view(0.016, 0);
 renderer.setRenderTarget(post.main.rt); const ready = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null);
-Promise.allSettled([ready, art]).then(() => { $('#play').disabled = false; $('#play').textContent = 'Play'; requestAnimationFrame(t => { last = t; frame(t); }); });
+Promise.allSettled([ready]).then(() => { $('#play').disabled = false; $('#play').textContent = 'Play'; requestAnimationFrame(t => { last = t; frame(t); }); });
 if (location.hash === '#test') window.game = { get match() { return match; }, get me() { return me; }, look, keys, info: renderer.info, get ratio() { return ratio; } };

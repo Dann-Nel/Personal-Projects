@@ -138,65 +138,15 @@ export function weather(renderer, mat, { moss = 1, streak = 1, deep = 0 } = {}) 
   return mat;
 }
 
-// People and guns share one material. Each part carries [roughness, metal, weave] and the shader adds
-// cloth threads or scratches, so no texture is needed however close the camera gets.
-export const KIND = { armour: [0.42, 0.1, 0], poly: [0.6, 0, 0.35], metal: [0.32, 0.92, 0], cloth: [0.92, 0, 1], glove: [0.7, 0, 0.7], lens: [0.05, 0.6, 0], glow: [-1, 0, 0] };
-// `rim` is the crew colour that catches the outline, `weave` the carbon-fibre normal map drawn in Figma.
-const HALF = `float lum=dot(reflectedLight.directDiffuse,vec3(.3,.59,.11))/max(dot(diffuseColor.rgb,vec3(.3,.59,.11)),.02);
-        reflectedLight.directDiffuse*=mix(1.,(.45*smoothstep(.12,.2,lum)+.85*smoothstep(.78,.88,lum))/max(lum,.06),.5);`;
-export function gear(rim, weave) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
+// Operators keep the picture painted in Blender. A thin crew-coloured light along the outline tells the sides apart.
+export function crew(material, rim) {
+  const m = material.clone(); m.emissiveIntensity = 3;
   m.onBeforeCompile = s => {
-    s.uniforms.rim = { value: rim }; s.uniforms.weaveT = { value: weave };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 mr;varying vec3 vMr,vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMr=mr;vO=position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vMr,vO;uniform vec3 rim;uniform sampler2D weaveT;
-      float h3(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-      float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
-      float bumpH;`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        float px=length(fwidth(vO)),grain=n3(vO*420.),worn=n3(vO*34.)*.6+n3(vO*90.)*.4,scr=smoothstep(.8,.95,n3(vO*vec3(60.,900.,40.)));
-        float weave=sin(vO.x*1500.+vO.z*700.)*sin(vO.y*1500.-vO.z*700.),keep=clamp(1.-px*700.,0.,1.);
-        bumpH=mix(grain*.00022+(1.-vMr.z)*scr*-.0001,weave*.0002+n3(vO*vec3(26.,16.,26.))*.004*step(.95,vMr.z),smoothstep(.3,.6,vMr.z))*mix(keep,1.,step(.95,vMr.z)*.5);
-        diffuseColor.rgb*=(.8+.34*worn)*(1.+.25*weave*keep*smoothstep(.6,1.,vMr.z));`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(vMr.x+(worn-.5)*.3+scr*.2*(1.-vMr.z)*keep,.04,1.);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vMr.y;')
-      .replace('#include <normal_fragment_maps>', `vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1);
-        vec3 gr=sign(dt)*(dFdx(bumpH)*r1+dFdy(bumpH)*r2);normal=normalize(abs(dt)*normal-gr);
-        if(vMr.z>.3&&vMr.z<.5){vec3 an=abs(cross(dFdx(vO),dFdy(vO)));vec2 cu=an.x>an.y&&an.x>an.z?vO.zy:an.y>an.z?vO.xz:vO.xy;normal=normalize(normal+vec3((texture2D(weaveT,cu*20.).xy*2.-1.)*.3,0.));}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=step(vMr.x,-.5)*diffuseColor.rgb*3.2;')
-      // Half-stepped sunlight and a crew-coloured rim: the drawn part of the look, on top of the measured part.
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        ${HALF}`)
-      .replace('#include <opaque_fragment>', `float edgeF=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-        outgoingLight+=rim*pow(edgeF,4.)*(.15+.4*smoothstep(-.3,.6,normal.y))+diffuseColor.rgb*edgeF*edgeF*.45*smoothstep(.6,1.,vMr.z);
-        #include <opaque_fragment>`);
-  };
-  return m;
-}
-
-// Operator bodies: the painted sheet as colour, its light and dark as relief, plus real weave up close.
-export function hide(rim, map, glow) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0 });
-  m.onBeforeCompile = s => {
-    s.uniforms.rim = { value: rim }; s.uniforms.sheetT = { value: map }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 sheet;attribute float front;varying vec3 vO;varying vec4 vS;varying float vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;vS=sheet;vF=front;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vO;varying vec4 vS;varying float vF;uniform vec3 rim;uniform sampler2D sheetT;
-        vec3 worn(vec2 o,float k){return mix(texture2D(sheetT,vS.xy+o),texture2D(sheetT,vS.zw+o*vec2(-1.,1.)),k).rgb;}
-        float lumi(vec3 c){return dot(c,vec3(.3,.59,.11));}`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        float side=smoothstep(.36,.64,vF);vec3 raw=worn(vec2(0.),side);float keep=clamp(1.-length(fwidth(vO))*700.,0.,1.);
-        diffuseColor.rgb=pow(raw,vec3(1.08))*1.3*(1.+.16*keep*sin(vO.x*1500.+vO.z*700.)*sin(vO.y*1500.-vO.z*700.));`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness-.3*smoothstep(.16,.5,lumi(raw));')
-      .replace('#include <normal_fragment_maps>', `float L0=sqrt(lumi(raw)),near=clamp(1.6-length(vViewPosition)*.05,0.,1.);
-        vec2 hd=vec2(sqrt(lumi(worn(dFdx(vS.xy),side)))-L0,sqrt(lumi(worn(dFdy(vS.xy),side)))-L0)*.012*near;
-        vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1);normal=normalize(abs(dt)*normal-sign(dt)*(hd.x*r1+hd.y*r2));`)
-      .replace('#include <emissivemap_fragment>', glow ? '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=raw*7.*smoothstep(.16,.42,raw.b-raw.g);' : '#include <emissivemap_fragment>')
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        ${HALF}`)
+    s.uniforms.rim = { value: rim };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 rim;')
       .replace('#include <opaque_fragment>', `float edgeF=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
         outgoingLight+=rim*pow(edgeF,4.)*(.12+.38*smoothstep(-.3,.6,normal.y));
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'hide' + glow; return m;
+  m.customProgramCacheKey = () => 'crew'; return m;
 }

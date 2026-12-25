@@ -2,9 +2,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { rng, DAM_R, DAM_H, PLAZA_R, NODE_R } from './sim.js';
-import { SUN, FALLS, KIND, bake, relief, weather, gear, hide } from './materials.js';
+import { SUN, FALLS, bake, relief, weather, crew } from './materials.js';
 import { makeBody } from './people.js';
 
 const { PI, sin, cos, abs, floor, min, max, hypot } = Math;
@@ -434,21 +433,25 @@ function archPath(w, h, x = 0, y = 0, P = THREE.Path) {
 }
 function archRing(w, h, iw, ih, depth) { const s = archPath(w, h, 0, 0, THREE.Shape); s.holes.push(archPath(iw, ih, 0, 0.001)); return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 14 }); }
 
-/* ---------- art drawn in Figma: decal sheet, sprite sheet, fibre map ---------- */
+/* ---------- art drawn in Figma: decal sheet, sprite sheet ---------- */
 const file = f => new URL('assets/' + f, import.meta.url).href;
 const CELLS = { 'clock-dial': [0, 0, 512, 512], 'emblem-tide': [512, 0, 256, 256], 'emblem-forge': [768, 0, 256, 256], 'receiver-serial': [512, 256, 256, 128], hazard: [512, 384, 256, 128], reticle: [768, 256, 256, 256],
   'sign-pane': [0, 512, 256, 256], 'sign-caffe': [256, 512, 256, 256], 'sign-vino': [512, 512, 256, 256], 'sign-pesce': [768, 512, 256, 256], 'mural-wave': [0, 768, 512, 256], 'mural-kestrel': [512, 768, 512, 256] };
 export const art = {};
 export function loadArt(renderer, lite) {
   const get = (f, o) => { let t; const p = new Promise((ok, no) => { t = new THREE.TextureLoader().load(file(f), () => { renderer.initTexture(t); ok(); }, undefined, no); }); Object.assign(t, { anisotropy: 16, colorSpace: THREE.SRGBColorSpace }, o); return [t, p]; };
-  const [decals, a] = get(`textures/decals-${lite ? 2 : 4}x.png`), [sprites, b] = get('vfx/sprites-2x.png'), [weave, c] = get('textures/weave-normal-2x.png', { colorSpace: THREE.NoColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }), people = Object.keys(LOOK).map(k => [k, ...get(`characters/${k}.jpg`)]);
-  Object.assign(art, { decals, sprites, weave, people: Object.fromEntries(people.map(([k, t]) => [k, t])),
+  const [decals, a] = get(`textures/decals-${lite ? 2 : 4}x.png`), [sprites, b] = get('vfx/sprites-2x.png');
+  Object.assign(art, { decals, sprites, lite, people: {},
     badge: new THREE.MeshStandardMaterial({ map: decals, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2 }),
     plume: new THREE.MeshBasicMaterial({ map: sprites, color: new THREE.Color(2.6, 1.7, 1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }) });
-  art.rifle = new GLTFLoader().register(p => { p.textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; }).loadAsync(file('models/rifle.glb')).then(g => { // modelled and painted in Blender, tools/gun.py. Plain <img> textures: hosted pages may block fetch of blob URLs
-    const m = g.scene.getObjectByProperty('isMesh', true), M = m.material; for (const t of [M.map, M.normalMap, M.roughnessMap]) { t.anisotropy = 16; renderer.initTexture(t); } M.envMapIntensity = 1.15; return m;
-  });
-  return Promise.all([a, b, c, art.rifle, ...people.map(p => p[2])]);
+  // Modelled and painted in Blender: tools/gun.py, arms.py, pack.py, crew.py. Plain <img> textures: hosted pages may block fetch of blob URLs.
+  const gltf = new GLTFLoader().register(p => { p.textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; }), seen = new Set();
+  const small = t => { const i = t.image, k = 1024 / max(i.width, i.height); if (!lite || k >= 1) return; const c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; }; // phones keep a quarter of the pixels
+  const model = f => gltf.loadAsync(file(`models/${f}.glb`)).then(g => { const parts = {}; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.userData.joints) parts.rig = o; if (!o.isMesh) return; parts[o.name] = o; const M = o.material; M.envMapIntensity = 1.15;
+    for (const t of [M.map, M.normalMap, M.roughnessMap, M.emissiveMap]) if (t && !seen.has(t)) { seen.add(t); small(t); t.anisotropy = lite ? 4 : 16; renderer.initTexture(t); } }); return parts; });
+  art.rifle = model('rifle').then(p => Object.values(p)[0]); art.arms = model('arms'); art.gear = model('gear').then(p => art.kit = p);
+  const people = Object.keys(LOOK).map(k => model(k).then(p => art.people[k] = p));
+  return Promise.all([a, b, art.rifle.then(m => art.gun = m), art.arms, art.gear, ...people]);
 }
 const crop = (g, [x, y, w, h], size) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, (x + u.getX(i) * w) / size, 1 - (y + (1 - u.getY(i)) * h) / size); return g; };
 export const decal = (name, w) => crop(new THREE.PlaneGeometry(w, w * CELLS[name][3] / CELLS[name][2]), CELLS[name], 1024);
@@ -456,123 +459,46 @@ export const sprite = (n, g) => crop(g, [n % 4, floor(n / 4), 1, 1], 4); // n-th
 const plumeG = () => merge([0, PI / 2].map(r => sprite(9, new THREE.PlaneGeometry(0.34, 0.95)).translate(0, -0.44, 0).rotateY(r)));
 
 /* ---------- people and guns ---------- */
-// Bevels remember that they are edges, so paint can be worn off them.
-const rb = (w, h, d, r = 0.04) => {
-  const g = new RoundedBoxGeometry(w, h, d, 2, min(r, w / 2.1, h / 2.1, d / 2.1)), n = g.attributes.normal, e = new Float32Array(n.count);
-  for (let i = 0; i < n.count; i++) e[i] = max(0, 1 - (max(abs(n.getX(i)), abs(n.getY(i)), abs(n.getZ(i))) - 0.7) * 4);
-  g.setAttribute('edge', new THREE.BufferAttribute(e, 1)); return g;
-};
-const cyl = (r, h, r2 = r, n = 18) => new THREE.CylinderGeometry(r, r2, h, n);
-const bare = new THREE.Color(0xa9a69c);
-function gearParts(list) { // entries: [geometry, colour, x, y, z, kind]
-  return merge(list.map(([g, c, x = 0, y = 0, z = 0, kind = 'armour']) => {
-    paint(g.translate(x, y, z), c); const n = g.attributes.position.count, mr = new Float32Array(n * 3), C = g.attributes.color, e = g.attributes.edge, k = KIND[kind], wear = kind === 'metal' || kind === 'armour' ? 0.5 : kind === 'poly' ? 0.22 : 0;
-    for (let i = 0; i < n; i++) {
-      const w = (e ? e.getX(i) : 0) * wear; mr.set([k[0] - w * 0.2, k[1] + w * 0.5 * (1 - k[1]), k[2]], i * 3);
-      C.setXYZ(i, C.getX(i) + (bare.r - C.getX(i)) * w, C.getY(i) + (bare.g - C.getY(i)) * w, C.getZ(i) + (bare.b - C.getZ(i)) * w);
-    }
-    g.setAttribute('mr', new THREE.BufferAttribute(mr, 3)); if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); return g;
-  }));
-}
-const Y = new V3(0, 1, 0);
-function bone(a, b, r, c, kind = 'glove') { // a rounded limb between two points
-  const A = new V3(...a), d = new V3(...b).sub(A), l = d.length(), g = new THREE.CapsuleGeometry(r, l, 5, 12);
-  return [g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, d.normalize())).translate(...A.addScaledVector(d, l / 2).toArray()), c, 0, 0, 0, kind];
-}
-function sleeve(a, b, r0, r1, c, folds = 1) { // cloth tube with creases that bunch up towards the wrist
-  const A = new V3(...a), d = new V3(...b).sub(A), l = d.length(), g = new THREE.CylinderGeometry(1, 1, l, 28, 34, true), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const t = p.getY(i) / l + 0.5, q = Math.atan2(p.getZ(i), p.getX(i)), r = r0 + (r1 - r0) * t;
-    const crease = abs(sin(t * 15 + sin(q * 2 + 1) * 2.1 + q * 1.5 + sin(t * 7 + q) * 1.4)) ** 0.6 * 0.42 + abs(sin(t * 8 - q * 2.5 + sin(q * 3 + t * 5) * 1.3)) * 0.45 + sin(q * 5 + t * 19) * 0.08;
-    const k = r * (1 + folds * (crease - 0.4) * 0.16 * (1.25 - t * 0.7)); p.setX(i, cos(q) * k); p.setZ(i, sin(q) * k);
-  }
-  g.computeVertexNormals();
-  return [g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, d.normalize())).translate(...A.addScaledVector(d, l / 2).toArray()), c, 0, 0, 0, 'cloth'];
-}
-// bulk widens a body, wide the shoulders. `mark` is the class colour used on small badges and seams.
+// `armour` paints the jetpack, `mark` is the class colour of its lamps, `bulk` its width.
 const LOOK = {
-  kestrel: { armour: 0xd9dbd6, suit: 0x343a40, coat: 0x2f4552, mark: 0x2fe0d0, bulk: 0.94, wide: 1 }, anvil: { armour: 0x9c8a5e, suit: 0x3a352c, coat: 0x4a4030, mark: 0xffb02e, bulk: 1.26, wide: 1.3 },
-  mender: { armour: 0xe6e2d4, suit: 0x3b463f, coat: 0xb9a882, mark: 0x4fd67c, bulk: 0.96, wide: 0.86 }, cipher: { armour: 0x3b3550, suit: 0x1d1a28, coat: 0x2a243c, mark: 0xb07cff, bulk: 0.9, wide: 0.84 },
+  kestrel: { armour: 0xd9dbd6, mark: 0x2fe0d0, bulk: 0.94 }, anvil: { armour: 0x9c8a5e, mark: 0xffb02e, bulk: 1.26 },
+  mender: { armour: 0xe6e2d4, mark: 0x4fd67c, bulk: 0.96 }, cipher: { armour: 0x3b3550, mark: 0xb07cff, bulk: 0.9 },
 };
 const SIGHT = 0.128;
-// A compact carbine pointing down -z.
-function gunParts(accent) { // the rifle rivals carry; your own is the Blender model
-  const D = 0x24282a, P = 0x33393a, S = 0x4a5052, K = 0x121415, z = PI / 2, L = [];
-  const p = (g, c, x, y, zz, k = 'poly') => L.push([g, c, x, y, zz, k]);
-  p(rb(0.056, 0.062, 0.34, 0.012), P, 0, 0.022, -0.09); p(rb(0.05, 0.06, 0.25, 0.012), D, 0, -0.032, -0.045); p(rb(0.05, 0.05, 0.075, 0.01), D, 0, -0.045, -0.15); // receiver, magazine well
-  p(cyl(0.034, 0.31, 0.034, 8).rotateY(PI / 8).rotateX(z), S, 0, 0.018, -0.41, 'metal'); p(cyl(0.0115, 0.2).rotateX(z), K, 0, 0.018, -0.65, 'metal'); p(cyl(0.018, 0.075).rotateX(z), S, 0, 0.018, -0.755, 'metal');
-  p(rb(0.026, 0.012, 0.56, 0.003), D, 0, 0.06, -0.27, 'metal');
-  let g = rb(0.04, 0.12, 0.052, 0.014).rotateX(-0.32); p(g, D, 0, -0.115, 0.085); // grip
-  for (let i = 0; i < 5; i++) p(rb(0.033, 0.045, 0.062, 0.007).rotateX(0.08 * i), i % 2 ? 0x2b3031 : 0x262a2b, 0, -0.085 - i * 0.038, -0.152 - i * i * 0.0025); // curved magazine
-  p(cyl(0.017, 0.19).rotateX(z), S, 0, 0.012, 0.16, 'metal'); p(rb(0.036, 0.066, 0.12, 0.012), P, 0, 0, 0.23); p(rb(0.04, 0.115, 0.03, 0.01), K, 0, -0.018, 0.3); // stock
-  p(rb(0.058, 0.012, 0.13, 0.004), accent, 0, 0.0, -0.06); p(rb(0.071, 0.012, 0.07, 0.004), accent, 0, 0.018, -0.33);
-  p(rb(0.05, 0.06, 0.07, 0.01), K, 0, 0.1, -0.1);
-  return L;
-}
-// The drawn half of the look: a shell turned inside out and pushed out by a fixed width on screen.
-// Far away an operator's line takes the crew colour, so nobody gets lost against the stone.
-const inkMat = (color, near) => new THREE.ShaderMaterial({
-  side: THREE.BackSide, uniforms: { c: { value: new THREE.Color(color) }, near: { value: near } },
-  vertexShader: '#include <common>\n#include <skinning_pars_vertex>\nuniform float near;varying float f;void main(){\n#include <beginnormal_vertex>\n#include <begin_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <skinning_vertex>\nvec4 p=modelViewMatrix*vec4(transformed,1.);p.xyz+=normalize(normalMatrix*objectNormal)*(near>.5?.0008:max(.0012,-p.z*.00075));if(near<.5)p.xyz*=1.+.03/max(.1,-p.z);f=near>.5?0.:smoothstep(9.,34.,-p.z);gl_Position=projectionMatrix*p;}',
-  fragmentShader: 'uniform vec3 c;varying float f;void main(){gl_FragColor=vec4(mix(vec3(.006,.009,.014),c,f),1.);}',
+// Far away an operator's outline takes the crew colour, so nobody gets lost against the stone: a shell turned inside out that grows with distance.
+const inkMat = color => new THREE.ShaderMaterial({
+  side: THREE.BackSide, uniforms: { c: { value: new THREE.Color(color) } },
+  vertexShader: '#include <common>\n#include <skinning_pars_vertex>\nvarying float f;void main(){\n#include <beginnormal_vertex>\n#include <begin_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <skinning_vertex>\nvec4 p=modelViewMatrix*vec4(transformed,1.);f=smoothstep(12.,30.,-p.z);p.xyz+=normalize(normalMatrix*objectNormal)*(-p.z*.00085*f-.004*(1.-f));p.xyz*=1.+.03/max(.1,-p.z);gl_Position=projectionMatrix*p;}',
+  fragmentShader: 'uniform vec3 c;varying float f;void main(){gl_FragColor=vec4(c*(.35+.65*f),1.);}',
 });
 const RIM = [new THREE.Color(0.06, 0.62, 0.85), new THREE.Color(1.2, 0.26, 0.06)], HOT = [0x1fe0ff, 0xff5a1f];
-let kits; // materials per crew, then the player's own hands
-const kitOf = i => (kits ??= [...RIM, new THREE.Color(0.12, 0.2, 0.24)].map((r, k) => ({ skin: gear(r, art.weave), line: inkMat([0x18d8ff, 0xff4322, 0][k], k === 2 ? 1 : 0) })))[i];
-const inked = (geo, kit) => { const m = new THREE.Mesh(geo, kit.skin); m.add(new THREE.Mesh(geo, kit.line)); return m; };
+let kits; // materials per crew
+const kitOf = i => (kits ??= [0x18d8ff, 0xff4322].map(c => ({ line: inkMat(c) })))[i];
 
 export function makeFigure(kind, team) {
-  const { armour: A, mark: Q, bulk: b } = LOOK[kind], T = TEAM[team], H = HOT[team], K = 0x16191b, kit = kitOf(team), heavy = kind === 'anvil', sides = f => [-1, 1].flatMap(f);
-  const body = makeBody(kind, kit[kind] ??= hide(RIM[team], art.people[kind], kind === 'cipher'), kit.line), g = new THREE.Group(); body.heavy = heavy;
-  const mesh = l => { const m = inked(gearParts(l), kit); m.castShadow = m.receiveShadow = true; return m; };
-  const pack = mesh([ // jetpack, hung from the chest bone
-    [rb(0.25 * b, 0.37, 0.11, 0.035), 0x343a3e, 0, 0, 0, 'poly'], [rb(0.12 * b, 0.27, 0.03, 0.01), A, 0, 0.02, 0.055], ...[0, 1, 2].map(i => [rb(0.075 * b, 0.009, 0.02, 0.003), i ? K : H, 0, -0.145 + i * 0.022, 0.062, i ? 'poly' : 'glow']),
-    ...sides(s => [[cyl(0.05 * b, 0.3, 0.058 * b, 20), A, s * 0.155 * b, -0.02, 0.035], [new THREE.SphereGeometry(0.05 * b, 18, 10), A, s * 0.155 * b, 0.13, 0.035], [cyl(0.061 * b, 0.026, 0.061 * b, 20), K, s * 0.155 * b, 0.04, 0.035, 'metal'], [cyl(0.0605 * b, 0.011, 0.0605 * b, 20), H, s * 0.155 * b, 0.012, 0.035, 'glow'], [cyl(0.036 * b, 0.1, 0.06 * b, 20), 0x55524c, s * 0.155 * b, -0.22, 0.035, 'metal']]),
-    ...(kind === 'kestrel' ? sides(s => [[rb(0.012, 0.12, 0.15, 0.004).rotateX(-0.55).rotateY(s * 0.55), 0x3a4247, s * 0.245, 0.05, 0.1], [rb(0.014, 0.014, 0.16, 0.004).rotateX(-0.55).rotateY(s * 0.55), H, s * 0.248, 0.11, 0.125, 'glow']]) : []),
-    ...(kind === 'cipher' ? sides(s => [[cyl(0.006, 0.42), K, s * 0.1, 0.36, 0.04, 'metal'], [new THREE.SphereGeometry(0.014, 10, 8), Q, s * 0.1, 0.57, 0.04, 'glow']]) : []),
-    ...(kind === 'mender' ? [[cyl(0.05, 0.2).rotateZ(PI / 2), 0xd7e6dc, 0, -0.25, 0.03], [cyl(0.052, 0.03, 0.052).rotateZ(PI / 2), Q, 0, -0.25, 0.03, 'glow']] : []),
-  ]);
-  pack.position.set(0, 0.13, body.back - body.at.chest.z + 0.045); body.B.chest.add(pack);
-  const badge = new THREE.Mesh(decal(team ? 'emblem-forge' : 'emblem-tide', 0.13 * b), art.badge); badge.position.set(0, 0.06, 0.073); pack.add(badge);
-  const Z = PI / 2, barrels = [0, 1, 2, 3, 4, 5].map(i => [cyl(0.011, 0.42).rotateX(Z), 0x4a5052, cos(i * PI / 3) * 0.032, 0.018 + sin(i * PI / 3) * 0.032, -0.55, 'metal']);
-  body.gun = mesh(heavy ? [...barrels, [cyl(0.052, 0.03).rotateX(Z), K, 0, 0.018, -0.5, 'metal'], [cyl(0.052, 0.03).rotateX(Z), K, 0, 0.018, -0.73, 'metal'], [cyl(0.062, 0.2).rotateX(Z), 0x33393a, 0, 0.018, -0.27, 'poly'], [cyl(0.063, 0.02).rotateX(Z), Q, 0, 0.018, -0.2, 'glow'], [rb(0.1, 0.11, 0.24, 0.02), 0x24282a, 0, 0.0, -0.06, 'poly'], [cyl(0.075, 0.09).rotateZ(Z), 0x3b3f3c, 0, -0.1, -0.08], [cyl(0.0765, 0.016).rotateZ(Z), H, 0, -0.1, -0.08, 'glow'], [rb(0.03, 0.03, 0.2, 0.01), K, 0, 0.09, -0.15, 'poly'], [rb(0.04, 0.12, 0.05, 0.014), K, 0, -0.115, 0.085, 'poly']] : gunParts(T));
+  const { armour: A, mark: Q, bulk: b } = LOOK[kind], H = HOT[team], kit = kitOf(team), heavy = kind === 'anvil';
+  const body = makeBody(kind, art.people[kind], kit[kind] ??= crew(art.people[kind][kind].material, RIM[team]), kit.line, art.lite), g = new THREE.Group(); body.heavy = heavy;
+  const P = art.kit, shell = kit[kind + 'Shell'] ??= Object.assign(P.pack_shell.material.clone(), { color: new THREE.Color(A).multiplyScalar(1.25) }), glow = kit.glow ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(H).multiplyScalar(2.2) }), mark = kit[kind + 'Mark'] ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(Q).multiplyScalar(2.2) });
+  const part = (to, n, m = P[n].material) => { const o = new THREE.Mesh(P[n].geometry, m); o.castShadow = o.receiveShadow = !n.endsWith('glow'); to.add(o); return o; };
+  const pack = new THREE.Group(); part(pack, 'pack_body'); part(pack, 'pack_shell', shell); part(pack, 'pack_glow', glow); // jetpack, hung from the chest bone
+  if (kind === 'kestrel') { part(pack, 'vanes', shell); part(pack, 'vanes_glow', glow); } else if (kind === 'cipher') { part(pack, 'masts'); part(pack, 'masts_glow', mark); } else if (kind === 'mender') { part(pack, 'canister'); part(pack, 'canister_glow', mark); }
+  pack.scale.x = b; pack.position.set(0, 0.13, body.back - body.at.chest.z + 0.045); body.B.chest.add(pack);
+  const badge = new THREE.Mesh(decal(team ? 'emblem-forge' : 'emblem-tide', 0.1), art.badge); badge.position.set(0, 0.045, 0.0735); pack.add(badge);
+  body.gun = new THREE.Group();
+  if (heavy) { part(body.gun, 'mini_body'); part(body.gun, 'mini_glow', mark); body.barrels = part(body.gun, 'mini_barrels'); body.barrels.geometry = art.spun ??= body.barrels.geometry.clone().translate(0, -0.018, 0); body.barrels.position.y = 0.018; }
+  else part(body.gun, 'rifle_far', art.gun.material);
   body.gun.scale.setScalar(heavy ? 1.35 : 1.06);
-  body.flames = [-1, 1].map(s => { const f = new THREE.Mesh(plumeG(), art.plume); f.position.set(s * 0.155 * b, -0.26, 0.035); f.renderOrder = 4; pack.add(f); return f; });
+  body.flames = [-1, 1].map(s => { const f = new THREE.Mesh(plumeG(), art.plume); f.position.set(s * 0.155, -0.26, 0.035); f.renderOrder = 4; pack.add(f); return f; });
   g.add(body.root, body.gun); return Object.assign(body, { g });
 }
 
 export function makeViewmodel() {
   const root = new THREE.Group(), gun = new THREE.Group(), left = new THREE.Group();
-  const mesh = l => { const m = inked(gearParts(l), kitOf(2)); m.receiveShadow = true; m.frustumCulled = m.children[0].frustumCulled = false; return m; };
-  const G = 0x35393a, G2 = 0x202425, C = 0x59605a, A = 0xc9cbc5, K = 0x1b1e20;
-  const chain = (pts, r) => pts.slice(1).map((p, i) => bone(pts[i], p, r * (1 - i * 0.09), i % 2 ? G : G2));
-  art.rifle.then(m => { m = m.clone(); m.receiveShadow = true; m.frustumCulled = false; gun.add(m); });
-  gun.add(mesh([
-    // right hand on the grip
-    [rb(0.04, 0.085, 0.06, 0.018).rotateX(-0.3), G, 0.012, -0.108, 0.112, 'glove'], [rb(0.018, 0.06, 0.05, 0.008).rotateX(-0.3), G2, 0.036, -0.1, 0.098, 'glove'],
-    ...[0, 1, 2].flatMap(i => chain([[0.036, -0.083 - i * 0.022, 0.098 + i * 0.005], [0.034, -0.085 - i * 0.022, 0.056 + i * 0.006], [0.006, -0.087 - i * 0.022, 0.042 + i * 0.006], [-0.024, -0.087 - i * 0.022, 0.062 + i * 0.006]], 0.0118)),
-    ...chain([[0.036, -0.062, 0.09], [0.038, -0.052, 0.045], [0.018, -0.06, 0.01]], 0.0108), ...chain([[0.012, -0.064, 0.118], [-0.022, -0.056, 0.096], [-0.031, -0.044, 0.058]], 0.0125),
-    [rb(0.066, 0.034, 0.03, 0.01).rotateX(0.45), K, 0.018, -0.142, 0.165, 'poly'], sleeve([0.022, -0.15, 0.17], [0.13, -0.36, 0.56], 0.036, 0.06, C, 2.6), [cyl(0.05, 0.022, 0.052, 24).rotateX(1.05), 0x4c524f, 0.026, -0.157, 0.186, 'cloth'],
-  ]));
-  const along = g => g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 0, 1), new V3(-0.296, -0.262, 0.445).normalize()));
-  const support = mesh([
-    [rb(0.066, 0.03, 0.09, 0.014), G, -0.006, -0.036, -0.42, 'glove'], [rb(0.05, 0.02, 0.07, 0.008), G2, -0.012, -0.053, -0.41, 'glove'],
-    ...[0, 1, 2, 3].flatMap(i => chain([[0.014, -0.04, -0.457 + i * 0.024], [0.042, -0.022, -0.46 + i * 0.024], [0.046, 0.012, -0.461 + i * 0.024], [0.033, 0.034, -0.46 + i * 0.023]], 0.0116)),
-    ...chain([[-0.03, -0.034, -0.385], [-0.046, -0.002, -0.41], [-0.041, 0.028, -0.446]], 0.0132),
-    [rb(0.066, 0.05, 0.03, 0.012).rotateY(-0.45).rotateX(0.35), K, -0.03, -0.062, -0.357, 'poly'], sleeve([-0.034, -0.068, -0.345], [-0.33, -0.33, 0.1], 0.034, 0.056, C, 2.6), [along(rb(0.05, 0.018, 0.17, 0.008)), A, -0.166, -0.123, -0.147], [along(rb(0.018, 0.008, 0.1, 0.003)), TEAM[0], -0.169, -0.113, -0.143], [cyl(0.05, 0.024, 0.05, 24).rotateX(0.85).rotateY(0.5), 0x4c524f, -0.04, -0.078, -0.332, 'cloth'],
-  ]);
-  gun.add(support);
-  // left arm for the grapple: open hand and a wrist launcher
-  left.add(mesh([
-    [rb(0.082, 0.09, 0.034, 0.015), G, 0, 0, 0, 'glove'], [rb(0.06, 0.05, 0.02, 0.008), G2, 0, 0.01, -0.02, 'glove'],
-    ...[0, 1, 2, 3].flatMap(i => { const x = -0.032 + i * 0.0215, s = (i - 1.5) * 0.007, l = [0.9, 1, 0.97, 0.78][i]; return chain([[x, 0.042, 0], [x + s, 0.042 + 0.036 * l, -0.006], [x + s * 1.8, 0.042 + 0.064 * l, -0.017], [x + s * 2.3, 0.042 + 0.086 * l, -0.031]], 0.0112); }),
-    ...chain([[0.036, -0.026, -0.004], [0.062, 0.002, -0.014], [0.072, 0.03, -0.026]], 0.0128),
-    ...[0, 1, 2, 3].map(i => [rb(0.018, 0.022, 0.014, 0.005), K, -0.032 + i * 0.0215, 0.034, 0.019, 'poly']), [rb(0.058, 0.034, 0.01, 0.004), A, 0, -0.008, 0.02], [rb(0.034, 0.008, 0.012, 0.002), HOT[0], 0, -0.008, 0.021, 'glow'],
-  ]));
-  const fore = mesh([ // the forearm turns on its own, so the palm can lie flat on a wall
-    sleeve([0, -0.05, 0], [0, -0.6, 0.02], 0.042, 0.078, C, 2.4), [cyl(0.05, 0.03, 0.05, 24), K, 0, -0.07, 0, 'poly'], [rb(0.05, 0.2, 0.035, 0.012), A, 0, -0.19, -0.055], [rb(0.02, 0.12, 0.01, 0.004), TEAM[0], 0, -0.19, -0.075],
-    [cyl(0.014, 0.19), 0x55595a, 0, -0.16, -0.085, 'metal'], [cyl(0.02, 0.03), K, 0, -0.07, -0.085, 'metal'], ...[-0.12, -0.26].map(y => [cyl(0.063, 0.02, 0.063, 24), 0x26292a, 0, y, 0.002, 'glove']),
-  ]); left.add(fore);
+  const support = new THREE.Group(), fore = new THREE.Group(), put = (to, m) => { m.receiveShadow = true; m.frustumCulled = false; to.add(m); };
+  art.rifle.then(m => put(gun, m.clone()));
+  // One glove, posed three ways: on the grip, under the handguard and open for the grapple and walls. The forearm hangs from the wrist and turns on its own.
+  art.arms.then(p => { for (const [n, m] of Object.entries(p)) put(n.endsWith('_right') ? gun : n.endsWith('_support') ? support : n === 'hand_open' ? left : fore, m); });
+  fore.position.y = -0.058; left.add(fore); gun.add(support);
   for (const s of [-1, 1]) { const m = new THREE.Mesh(decal('receiver-serial', 0.092), art.badge); m.position.set(s * 0.0288, 0.024, s > 0 ? -0.2 : -0.09); m.rotation.y = s * PI / 2; m.frustumCulled = false; gun.add(m); }
   // glass with a coating, and a reticle that floats in it
   const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.057, 0.05), new THREE.MeshPhysicalMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.13, roughness: 0, metalness: 0, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0, iridescence: 0.7, iridescenceIOR: 1.6, envMapIntensity: 1.6, depthWrite: false }));

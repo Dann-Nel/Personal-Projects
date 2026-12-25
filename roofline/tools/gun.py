@@ -6,7 +6,7 @@ from math import pi, sin, cos, radians
 from mathutils import Matrix
 A = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]; OUT = A[0]; PREVIEW = A[1] if len(A) > 1 else None
 bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; parts = []
-def add(name, v, f, mat, bevel=0, seg=3, cut=(), smooth=True):
+def add(name, v, f, mat, bevel=0, seg=1, cut=(), smooth=True):
     me = bpy.data.meshes.new(name); me.from_pydata(v, [], f); o = bpy.data.objects.new(name, me); S.collection.objects.link(o); o['mat'] = mat
     bpy.context.view_layer.objects.active = o; o.select_set(True); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
     for c in cut: m = o.modifiers.new('cut', 'BOOLEAN'); m.object = c; m.operation = 'DIFFERENCE'; m.solver = 'EXACT'
@@ -19,12 +19,12 @@ def front(name, pts, y0, y1, mat, bevel=.003, **k): # an outline seen from the m
 def box(name, x, y, z, w, d, h, mat, bevel=.0015, tilt=0, **k):
     c, s = cos(tilt), sin(tilt); return side(name, [(y + a * c - b * s, z + a * s + b * c) for a, b in ((-d / 2, -h / 2), (d / 2, -h / 2), (d / 2, h / 2), (-d / 2, h / 2))], w, mat, bevel, x=x, **k)
 def ring(r, n, cx=0, cz=0, turn=0): return [(cx + r * cos(2 * pi * i / n + turn), cz + r * sin(2 * pi * i / n + turn)) for i in range(n)]
-def rod(name, r, y0, y1, z, mat, bevel=.0012, n=40, x=0, **k): return front(name, ring(r, n, x, z), y0, y1, mat, bevel, **k)
-def pin(name, r, x0, x1, y, z, mat, n=24, bevel=.0008, turn=0): return side(name, ring(r, n, y, z, turn), abs(x1 - x0), mat, bevel, x=(x0 + x1) / 2)
-def lathe(name, prof, z, mat, n=44): # rings of (forwards, radius)
+def rod(name, r, y0, y1, z, mat, bevel=.0012, n=20, x=0, **k): return front(name, ring(r, n, x, z), y0, y1, mat, bevel, **k)
+def pin(name, r, x0, x1, y, z, mat, n=12, bevel=.0008, turn=0): return side(name, ring(r, n, y, z, turn), abs(x1 - x0), mat, bevel, x=(x0 + x1) / 2)
+def lathe(name, prof, z, mat, n=24): # rings of (forwards, radius)
     v = [(r * cos(2 * pi * i / n), y, z + r * sin(2 * pi * i / n)) for y, r in prof for i in range(n)]; m = len(prof)
-    return add(name, v, [[a * n + i, a * n + (i + 1) % n, (a + 1) * n + (i + 1) % n, (a + 1) * n + i] for a in range(m - 1) for i in range(n)] + [list(range(n)), list(range((m - 1) * n, m * n))], mat, .0008, 2)
-def rrect(w, h, r, cz, n=6): return [(sx * (w - r) + r * cos(a), cz + sz * (h - r) + r * sin(a)) for sx, sz, a0 in ((1, 1, 0), (-1, 1, pi / 2), (-1, -1, pi), (1, -1, 3 * pi / 2)) for a in [a0 + i * pi / 2 / n for i in range(n + 1)]]
+    return add(name, v, [[a * n + i, a * n + (i + 1) % n, (a + 1) * n + (i + 1) % n, (a + 1) * n + i] for a in range(m - 1) for i in range(n)] + [list(range(n)), list(range((m - 1) * n, m * n))], mat, .0008, 1)
+def rrect(w, h, r, cz, n=3): return [(sx * (w - r) + r * cos(a), cz + sz * (h - r) + r * sin(a)) for sx, sz, a0 in ((1, 1, 0), (-1, 1, pi / 2), (-1, -1, pi), (1, -1, 3 * pi / 2)) for a in [a0 + i * pi / 2 / n for i in range(n + 1)]]
 cutters = []
 def knife(fn, *a, **k): o = fn(*a, **k); parts.remove(o); o.hide_render = True; o.hide_set(True); cutters.append(o); return o
 
@@ -58,11 +58,11 @@ lathe('brake', [(.712, .0125), (.716, .0165), (.73, .0178), (.785, .0178), (.79,
 for m in parts[-1].modifiers:
     if m.type == 'BOOLEAN': m.operation = 'DIFFERENCE'; m.solver = 'EXACT'
 # ---- rail
-front('rail', [(-.0078, .05), (-.0078, .0585), (-.0128, .0615), (-.0128, .0635), (.0128, .0635), (.0128, .0615), (.0078, .0585), (.0078, .05)], -.066, .566, 'dark', .0006, seg=2)
-for i in range(31): front('tooth', [(-.0128, .0615), (-.0142, .0645), (-.0118, .0695), (.0118, .0695), (.0142, .0645), (.0128, .0615)], -.062 + i * .0205, -.0515 + i * .0205, 'dark', .0007, seg=2)
+front('rail', [(-.0078, .05), (-.0078, .0585), (-.0128, .0615), (-.0128, .0635), (.0128, .0635), (.0128, .0615), (.0078, .0585), (.0078, .05)], -.066, .566, 'dark', .0006)
+for i in range(31): front('tooth', [(-.0128, .0615), (-.0142, .0645), (-.0118, .0695), (.0118, .0695), (.0142, .0645), (.0128, .0615)], -.062 + i * .0205, -.0515 + i * .0205, 'dark', .0007)
 # ---- grip, trigger, magazine
 back = [(-.071, -.044), (-.083, -.062), (-.0885, -.085), (-.104, -.125), (-.1235, -.166), (-.128, -.178)]; fore = [(-.08, -.184), (-.074, -.17), (-.066, -.152), (-.0635, -.14), (-.055, -.128), (-.0475, -.112), (-.0445, -.1), (-.0365, -.086), (-.0335, -.07), (-.026, -.05), (-.022, -.044)]
-side('pistol grip', back + fore, .038, 'rubber', .0125, seg=5); side('grip cap', [(-.13, -.176), (-.131, -.185), (-.081, -.191), (-.079, -.182)], .034, 'dark', .003)
+side('pistol grip', back + fore, .038, 'rubber', .0125, seg=3); side('grip cap', [(-.13, -.176), (-.131, -.185), (-.081, -.191), (-.079, -.182)], .034, 'dark', .003)
 g = [(-.03, -.045), (-.026, -.07), (-.016, -.079), (.05, -.079), (.064, -.073), (.072, -.045)]; gi = [(.066, -.045), (.0595, -.069), (.048, -.0745), (-.014, -.0745), (-.022, -.068), (-.026, -.045)]
 side('trigger guard', g + gi, .012, 'dark', .0014); side('trigger', [(.004, -.044), (.004, -.056), (.0095, -.069), (.0135, -.068), (.0105, -.056), (.0125, -.044)], .0065, 'steel', .0015)
 mag = lambda t, e: (.153 + t * t * .062 + e * .0315 * cos(t * .42), -.05 - t * .205 + e * .0315 * sin(t * .42)); T = [i / 9 for i in range(10)]
@@ -82,7 +82,7 @@ front('hood', rrect(.0345, .031, .0125, Z), .088, .13, 'dark', .0018, cut=[windo
 side('clamp', [(.07, .06), (.07, .078), (.13, .078), (.13, .06)], .043, 'dark', .003); pin('clamp nut', .0065, .02, .028, .1, .068, 'steel', 6); pin('dial', .0085, .033, .043, .106, .114, 'steel', 18); pin('dial2', .009, -.026, -.019, .074, .083, 'dark')
 rod('top dial', .0075, .1, .1, Z, 'steel', 0) and parts.pop()
 # ---- lamp, foregrip stop, marks
-rod('lamp', .0135, .43, .53, .02, 'dark', .002, x=.0475); lathe('lamp head', [(.518, .0135), (.524, .0165), (.55, .0165), (.552, .0145)], .02, 'steel'); parts[-1].location.x = .0475; rod('lamp glass', .0132, .545, .5528, .02, 'lens', .0006, x=.0475); box('lamp mount', .0345, .48, .02, .014, .034, .016, 'dark', .002)
+rod('lamp', .0135, .505, .585, .02, 'dark', .002, x=.0475); lathe('lamp head', [(.573, .0135), (.579, .0165), (.605, .0165), (.607, .0145)], .02, 'steel'); parts[-1].location.x = .0475; rod('lamp glass', .0132, .6, .6078, .02, 'lens', .0006, x=.0475); box('lamp mount', .0345, .545, .02, .014, .034, .016, 'dark', .002)
 side('hand stop', [(.545, -.017), (.548, -.036), (.538, -.04), (.516, -.017)], .024, 'rubber', .004)
 for s in (-1, 1): box('stripe', s * .0286, .15, .0465, .0018, .15, .0045, 'accent', .0005); box('glow', s * .031, .54, .034, .0016, .05, .0032, 'glow', .0005); box('stripe2', s * .0205, -.225, .024, .0016, .1, .006, 'accent', .0005)
 
@@ -113,9 +113,10 @@ for o in parts:
 for o in parts + cutters: bpy.data.objects.remove(o)
 bpy.ops.object.select_all(action='DESELECT'); [q.select_set(True) for q in objs]; bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.join(); G = bpy.context.object; G.name = 'rifle'
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.quads_convert_to_tris(); bpy.ops.uv.smart_project(angle_limit=radians(60), island_margin=.0015, area_weight=.3); bpy.ops.uv.pack_islands(margin=.002); bpy.ops.object.mode_set(mode='OBJECT')
-print('tris', len(G.data.polygons), 'size', [round(v, 3) for v in G.dimensions])
+G.data.polygons.foreach_set('use_smooth', [True] * len(G.data.polygons)); print('tris', len(G.data.polygons), 'size', [round(v, 3) for v in G.dimensions])
 # ---- bake
-S.render.engine = 'CYCLES'; S.cycles.device = 'CPU'; S.cycles.samples = 12; S.cycles.use_denoising = False; R = 2048; img = {}
+if OUT == 'count': sys.exit()
+S.render.engine = 'CYCLES'; S.cycles.device = 'CPU'; S.cycles.samples = 10; S.cycles.use_denoising = False; R = 2048; img = {}
 def bake(name, kind, srgb):
     I = img[name] = bpy.data.images.new(name, R, R, alpha=False); I.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'
     for m, color, orm, bs, em, out, im in mats.values():

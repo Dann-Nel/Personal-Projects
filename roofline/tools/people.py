@@ -1,4 +1,4 @@
-"""Builds assets/characters/{bodies.js,<class>.jpg}. Only needed to change a body.
+"""Builds tools/bodies.js (the joints and hands crew.py starts from) and assets/characters/<class>.jpg. Only needed to change a skeleton.
 Bodies: MakeHuman base mesh, CC0 1.0, as packed in the npm package ara3d-data 1.4.0 (CC0-1.0).
 Clothes, gear and faces: tools/sheets/*.png, front and back views made in Figma. Each body is posed like its sheet,
 its outline is pulled onto the drawn outline, and the two views are then projected onto it.
@@ -162,4 +162,4 @@ def build(kind):
     Image.fromarray(nearest_fill(px, core).clip(0, 255).astype('u1')).save(OUT + kind + '.jpg', quality=90)
     print(kind, 'verts', nv, 'tris', mesh['i'].size // 3, 'outline mismatch %.1f%%' % (miss * 100), 'size', (b - a).round(2)); return kind, made
 with Pool(4) as pool: data = dict(pool.map(build, CREW))
-open(OUT + 'bodies.js', 'w').write('// Made by tools/people.py. Bodies from MakeHuman data (CC0 1.0). Do not edit.\nexport default ' + json.dumps(data, separators=(',', ':')) + ';\n')
+open(Path(__file__).with_name('bodies.js'), 'w').write('// Made by tools/people.py. Bodies from MakeHuman data (CC0 1.0). Do not edit.\nexport default ' + json.dumps(data, separators=(',', ':')) + ';\n')

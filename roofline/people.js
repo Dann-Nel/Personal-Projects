@@ -1,29 +1,25 @@
-// The six operators: one skinned body per class, painted by its Figma sheet, moved by a small two-bone solver.
+// The four operators: one skinned model per class from tools/crew.py, moved by a small two-bone solver.
 import * as THREE from 'three';
-import BODY from './assets/characters/bodies.js';
 
 const { PI, sin, cos, min, max, abs, hypot } = Math, V3 = THREE.Vector3, Q4 = THREE.Quaternion;
 const NAMES = ['hips', 'spine', 'chest', 'neck', 'head'], PARENT = { spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck' };
 for (const s of 'LR') for (const [b, p] of [['clav', 'chest'], ['arm', 'clav' + s], ['fore', 'arm' + s], ['hand', 'fore' + s], ['thigh', 'hips'], ['shin', 'thigh' + s], ['foot', 'shin' + s]]) { NAMES.push(b + s); PARENT[b + s] = p; }
 
 const cache = {};
-function load(kind) { // one geometry per class, unpacked the first time it is needed
+function read(kind, parts) { // joints, hands and the depth of the back, measured once per class
   if (cache[kind]) return cache[kind];
-  const d = BODY[kind], raw = Uint8Array.from(atob(d.data), c => c.charCodeAt(0)).buffer, g = new THREE.BufferGeometry(); let at = 0;
-  const take = (T, n) => { const a = new T(raw, at, n); at += a.byteLength; at += -at & 3; return a; }, q = take(Uint16Array, d.nv * 3), p = new Float32Array(d.nv * 3);
-  for (let i = 0; i < p.length; i++) p[i] = d.lo[i % 3] + q[i] / 65535 * (d.hi[i % 3] - d.lo[i % 3]);
-  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(take(Int8Array, d.nv * 3), 3, true)); g.setAttribute('sheet', new THREE.BufferAttribute(take(Uint16Array, d.nv * 4), 4, true));
-  g.setAttribute('skinIndex', new THREE.BufferAttribute(take(Uint8Array, d.nv * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(take(Uint8Array, d.nv * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(take(Uint16Array, d.ni), 1)); g.setAttribute('front', new THREE.BufferAttribute(take(Uint8Array, d.nv), 1, true));
-  let back = 0; const y = d.joints.chest[1] + 0.12; for (let i = 0; i < p.length; i += 3) if (abs(p[i]) < 0.08 && abs(p[i + 1] - y) < 0.08) back = max(back, p[i + 2]);
-  const at3 = Object.fromEntries(NAMES.map(n => [n, new V3(...d.joints[n])]));
-  return cache[kind] = { g, at: at3, back, hand: d.hand };
+  const u = parts.rig.userData, joints = JSON.parse(u.joints), near = parts[kind], far = parts[kind + '_far'], p = near.geometry.attributes.position, y = joints.chest[1] + 0.12; let back = 0;
+  for (let i = 0; i < p.count; i++) if (abs(p.getX(i)) < 0.08 && abs(p.getY(i) - y) < 0.08) back = max(back, p.getZ(i));
+  return cache[kind] = { near: near.geometry, far: far.geometry, order: near.skeleton.bones.map(b => b.name), at: Object.fromEntries(NAMES.map(n => [n, new V3(...joints[n])])), back, hand: JSON.parse(u.hand) };
 }
 
-export function makeBody(kind, skin, line) {
-  const { g, at, back, hand } = load(kind), bones = NAMES.map(n => { const b = new THREE.Bone(); b.name = n; return b; }), B = Object.fromEntries(bones.map(b => [b.name, b]));
+// parts: the loaded model. Close up you see the full model, further off a light one with a crew-coloured outline. Phones switch sooner.
+export function makeBody(kind, parts, skin, line, lite) {
+  const { near, far, order, at, back, hand } = read(kind, parts), bones = order.map(n => { const b = new THREE.Bone(); b.name = n; return b; }), B = Object.fromEntries(bones.map(b => [b.name, b]));
   for (const n of NAMES) { const p = PARENT[n]; B[n].position.copy(at[n]); if (p) { B[n].position.sub(at[p]); B[p].add(B[n]); } }
-  const mesh = new THREE.SkinnedMesh(g, skin), hull = new THREE.SkinnedMesh(g, line), sk = new THREE.Skeleton(bones, NAMES.map(n => new THREE.Matrix4().makeTranslation(at[n].clone().negate())));
-  const root = new THREE.Group(); root.add(B.hips, mesh, hull); for (const m of [mesh, hull]) { m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; } mesh.castShadow = mesh.receiveShadow = true;
+  const sk = new THREE.Skeleton(bones, order.map(n => new THREE.Matrix4().makeTranslation(at[n].clone().negate()))), root = new THREE.Group(), lod = new THREE.LOD();
+  const put = (g, m) => { const o = new THREE.SkinnedMesh(g, m); o.bind(sk, new THREE.Matrix4()); o.frustumCulled = false; return o; }, body = g => { const o = put(g, skin); o.castShadow = o.receiveShadow = true; return o; };
+  const away = new THREE.Group(); away.add(body(far), put(far, line)); lod.addLevel(body(near), 0); lod.addLevel(away, lite ? 7 : 14); root.add(B.hips, lod);
   const legs = at.thighL.y - at.footL.y;
   return { root, B, at, back, hand, legs, W: Object.fromEntries(NAMES.map(n => [n, new Q4()])), run: 0, air: 0, phase: 0, lean: 0, dir: new V3(0, 0, -1) };
 }
