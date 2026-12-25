@@ -1,6 +1,7 @@
 // Everything you see that does not move by itself: sky, dam, houses, plaza. Every surface comes from code (materials.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { rng, DAM_R, DAM_H, PLAZA_R, NODE_R } from './sim.js';
 import { SUN, FALLS, KIND, bake, relief, weather, gear, hide } from './materials.js';
@@ -444,7 +445,10 @@ export function loadArt(renderer, lite) {
   Object.assign(art, { decals, sprites, weave, people: Object.fromEntries(people.map(([k, t]) => [k, t])),
     badge: new THREE.MeshStandardMaterial({ map: decals, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2 }),
     plume: new THREE.MeshBasicMaterial({ map: sprites, color: new THREE.Color(2.6, 1.7, 1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }) });
-  return Promise.all([a, b, c, ...people.map(p => p[2])]);
+  art.rifle = new GLTFLoader().register(p => { p.textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; }).loadAsync(file('models/rifle.glb')).then(g => { // modelled and painted in Blender, tools/gun.py. Plain <img> textures: hosted pages may block fetch of blob URLs
+    const m = g.scene.getObjectByProperty('isMesh', true), M = m.material; for (const t of [M.map, M.normalMap, M.roughnessMap]) { t.anisotropy = 16; renderer.initTexture(t); } M.envMapIntensity = 1.15; return m;
+  });
+  return Promise.all([a, b, c, art.rifle, ...people.map(p => p[2])]);
 }
 const crop = (g, [x, y, w, h], size) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, (x + u.getX(i) * w) / size, 1 - (y + (1 - u.getY(i)) * h) / size); return g; };
 export const decal = (name, w) => crop(new THREE.PlaneGeometry(w, w * CELLS[name][3] / CELLS[name][2]), CELLS[name], 1024);
@@ -491,8 +495,8 @@ const LOOK = {
   mender: { armour: 0xe6e2d4, suit: 0x3b463f, coat: 0xb9a882, mark: 0x4fd67c, bulk: 0.96, wide: 0.86 }, cipher: { armour: 0x3b3550, suit: 0x1d1a28, coat: 0x2a243c, mark: 0xb07cff, bulk: 0.9, wide: 0.84 },
 };
 const SIGHT = 0.128;
-// A compact carbine pointing down -z. `fine` adds the small parts you only see in your own hands.
-function gunParts(accent, fine) {
+// A compact carbine pointing down -z.
+function gunParts(accent) { // the rifle rivals carry; your own is the Blender model
   const D = 0x24282a, P = 0x33393a, S = 0x4a5052, K = 0x121415, z = PI / 2, L = [];
   const p = (g, c, x, y, zz, k = 'poly') => L.push([g, c, x, y, zz, k]);
   p(rb(0.056, 0.062, 0.34, 0.012), P, 0, 0.022, -0.09); p(rb(0.05, 0.06, 0.25, 0.012), D, 0, -0.032, -0.045); p(rb(0.05, 0.05, 0.075, 0.01), D, 0, -0.045, -0.15); // receiver, magazine well
@@ -502,26 +506,7 @@ function gunParts(accent, fine) {
   for (let i = 0; i < 5; i++) p(rb(0.033, 0.045, 0.062, 0.007).rotateX(0.08 * i), i % 2 ? 0x2b3031 : 0x262a2b, 0, -0.085 - i * 0.038, -0.152 - i * i * 0.0025); // curved magazine
   p(cyl(0.017, 0.19).rotateX(z), S, 0, 0.012, 0.16, 'metal'); p(rb(0.036, 0.066, 0.12, 0.012), P, 0, 0, 0.23); p(rb(0.04, 0.115, 0.03, 0.01), K, 0, -0.018, 0.3); // stock
   p(rb(0.058, 0.012, 0.13, 0.004), accent, 0, 0.0, -0.06); p(rb(0.071, 0.012, 0.07, 0.004), accent, 0, 0.018, -0.33);
-  if (!fine) { p(rb(0.05, 0.06, 0.07, 0.01), K, 0, 0.1, -0.1); return L; }
-  for (let i = 0; i < 21; i++) p(rb(0.031, 0.0075, 0.013, 0.002), 0x2c3032, 0, 0.0685, -0.535 + i * 0.0262, 'metal'); // rail teeth
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 5; i++) p(rb(0.004, 0.014, 0.04, 0.0018), K, s * 0.0318, 0.018, -0.53 + i * 0.056); // cooling slots
-    for (const [y, q] of [[-0.02, 0.05], [-0.045, 0.02], [0.012, 0.055], [-0.012, -0.12], [0.036, -0.23], [-0.05, -0.12]]) p(cyl(0.0052, 0.004, 0.0052, 6).rotateZ(z), 0x8a8d8c, s * 0.0275, y, q, 'metal'); // bolts
-    p(rb(0.0035, 0.038, 0.1, 0.0016), 0x2b3031, s * 0.0275, -0.02, -0.03);
-  }
-  for (let i = 0; i < 4; i++) p(new THREE.TorusGeometry(0.0182, 0.0022, 6, 20), K, 0, 0.018, -0.73 - i * 0.016, 'metal');
-  p(rb(0.004, 0.026, 0.074, 0.002), 0x9a9c99, 0.0275, 0.026, -0.105, 'metal'); p(rb(0.005, 0.012, 0.018, 0.002), K, 0.03, 0.028, -0.055, 'metal'); // ejection port
-  p(rb(0.05, 0.012, 0.024, 0.004), D, 0, 0.047, 0.066, 'metal'); p(rb(0.012, 0.01, 0.034, 0.003), 0x8f8a80, -0.031, 0.034, -0.17, 'metal'); // charging handle
-  p(new THREE.TorusGeometry(0.026, 0.0038, 8, 20, PI).rotateZ(PI).rotateY(z), D, 0, -0.058, 0.012); p(rb(0.007, 0.026, 0.007, 0.003).rotateX(0.25), 0x6a6d6c, 0, -0.068, 0.012, 'metal'); // trigger
-  for (let i = 0; i < 6; i++) p(rb(0.0415, 0.005, 0.05, 0.002).rotateX(-0.32), 0x1a1d1e, 0, -0.082 - i * 0.013, 0.076 + i * 0.0042); // grip ribs
-  for (let i = 0; i < 4; i++) p(rb(0.0418, 0.008, 0.032, 0.002), 0x1c1f20, 0, 0.018 - i * 0.022, 0.3);
-  p(rb(0.03, 0.032, 0.075, 0.006), K, 0.046, 0.022, -0.45); p(cyl(0.01, 0.004).rotateX(z), 0x7fd6ff, 0.046, 0.026, -0.489, 'lens'); // lamp
-  // reflex sight: base, rounded hood, knobs
-  p(rb(0.038, 0.016, 0.075, 0.005), K, 0, 0.081, -0.1, 'metal');
-  const hood = new THREE.Shape(), hole = new THREE.Path(), rr = (s, w, h, r) => { s.moveTo(-w + r, -h); s.lineTo(w - r, -h); s.quadraticCurveTo(w, -h, w, -h + r); s.lineTo(w, h - r); s.quadraticCurveTo(w, h, w - r, h); s.lineTo(-w + r, h); s.quadraticCurveTo(-w, h, -w, h - r); s.lineTo(-w, -h + r); s.quadraticCurveTo(-w, -h, -w + r, -h); };
-  rr(hood, 0.034, 0.0305, 0.012); rr(hole, 0.0285, 0.025, 0.009); hood.holes.push(hole);
-  p(new THREE.ExtrudeGeometry(hood, { depth: 0.036, bevelSize: 0.0015, bevelThickness: 0.0015, bevelSegments: 2, curveSegments: 8 }), 0x1b1e1f, 0, SIGHT - 0.0015, -0.125, 'metal');
-  p(cyl(0.007, 0.008).rotateZ(z), S, 0.038, SIGHT - 0.012, -0.106, 'metal'); p(cyl(0.007, 0.006), S, 0, SIGHT + 0.033, -0.106, 'metal');
+  p(rb(0.05, 0.06, 0.07, 0.01), K, 0, 0.1, -0.1);
   return L;
 }
 // The drawn half of the look: a shell turned inside out and pushed out by a fixed width on screen.
@@ -561,8 +546,8 @@ export function makeViewmodel() {
   const mesh = l => { const m = inked(gearParts(l), kitOf(2)); m.receiveShadow = true; m.frustumCulled = m.children[0].frustumCulled = false; return m; };
   const G = 0x35393a, G2 = 0x202425, C = 0x59605a, A = 0xc9cbc5, K = 0x1b1e20;
   const chain = (pts, r) => pts.slice(1).map((p, i) => bone(pts[i], p, r * (1 - i * 0.09), i % 2 ? G : G2));
+  art.rifle.then(m => { m = m.clone(); m.receiveShadow = true; m.frustumCulled = false; gun.add(m); });
   gun.add(mesh([
-    ...gunParts(TEAM[0], true),
     // right hand on the grip
     [rb(0.04, 0.085, 0.06, 0.018).rotateX(-0.3), G, 0.012, -0.108, 0.112, 'glove'], [rb(0.018, 0.06, 0.05, 0.008).rotateX(-0.3), G2, 0.036, -0.1, 0.098, 'glove'],
     ...[0, 1, 2].flatMap(i => chain([[0.036, -0.083 - i * 0.022, 0.098 + i * 0.005], [0.034, -0.085 - i * 0.022, 0.056 + i * 0.006], [0.006, -0.087 - i * 0.022, 0.042 + i * 0.006], [-0.024, -0.087 - i * 0.022, 0.062 + i * 0.006]], 0.0118)),

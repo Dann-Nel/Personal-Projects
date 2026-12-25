@@ -182,7 +182,7 @@ export function move(c, inp, dt, solids) {
       c.jetting = true;
       c.fuel = max(0, c.fuel - 42 * dt);
       if (v.y < 11) v.y = min(11, v.y + 46 * dt);
-    } else c.fuel = min(R.fuel, c.fuel + 9 * dt);
+    } else if (!inp.jump) c.fuel = min(R.fuel, c.fuel + 9 * dt); // a held key on an empty tank must not stutter the jets
   }
   if (inp.dash && c.dashCd <= 0) {
     const d = wl > 0.1 ? [wx, wz] : [fx, fz];

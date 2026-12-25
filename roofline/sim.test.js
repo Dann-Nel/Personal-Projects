@@ -25,6 +25,10 @@ for (let k = 0; k < 40000; k++) {
   }
 }
 
+// Holding jump against a wall with an empty tank is one steady slide.
+const w = new Match().me; Object.assign(w, { pos: { x: DAM_R - 1, y: 25, z: 0 }, vel: { x: 6, y: -4, z: 0 }, fuel: 0, jumpHeld: true, ground: false, air: 1, yaw: -Math.PI / 2 }); Object.assign(w.inp, idle(), { f: 1, jump: true });
+for (let k = 0; k < 90; k++) { move(w, w.inp, 1 / 60, []); if (k > 20) assert.ok(w.sliding, `slide broke at step ${k}`); }
+
 // The hook reaches a wall and moves the player towards it.
 const g = new Match(); g.me.pos = { x: 0, y: 0, z: 0 }; g.me.yaw = Math.atan2(-h.x, -h.z); g.me.pitch = 0.2; g.me.inp.hook = true;
 for (let k = 0; k < 40; k++) g.act(g.me, 1 / 60);
