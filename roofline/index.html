@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Roofline arena shooter</title>
+<meta name="claude:search" content="A 3v3 first-person arena shooter that runs in the browser on computers and phones. You fly over a sunlit old town inside a round stone dam with wing jets and a grapple line, and fight five bots for the plaza in the middle. Keyboard and mouse or touch. Similar in genre to a hero shooter with king-of-the-hill rules.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&family=Saira:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body class="menu">
+<svg width="0" height="0" aria-hidden="true"><defs>
+  <symbol id="i-hook" viewBox="0 0 24 24"><path d="M12 9V2M12 9l-3-2.500M12 9l3-2.500M12 9v9M4.500 13c0 5 3.500 8.500 7.500 8.500s7.500-3.500 7.500-8.500M4.500 13l-2 2.500M4.500 13l2.500 2M19.500 13l2 2.500M19.500 13 17 15"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><path d="m13 5 7 7-7 7M6.500 5l7 7-7 7M2 9h4M1 12h6M2 15h4"/></symbol>
+  <symbol id="i-jump" viewBox="0 0 24 24"><path d="M8 3h3v9H8zM13 3h3v9h-3zM8 5 3 9v3h5M16 5l5 4v3h-5M9.500 15v6M14.500 15v6M7 16.500v2.500M17 16.500v2.500"/></symbol>
+  <symbol id="i-ult" viewBox="0 0 24 24"><path d="M2 20c2 0 2-1.500 4-1.500S8 20 10 20s2-1.500 4-1.500S16 20 18 20s2-1.500 4-1.500M3 14c3-8 9-11 14-10-3 1-4 3-3.500 5C16 8 19 9 21 12c-2-.500-4 0-5 2"/></symbol>
+  <symbol id="i-aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></symbol>
+  <symbol id="i-fire" viewBox="0 0 24 24"><path d="M9 21V10c0-4 1.500-6.500 3-8 1.500 1.500 3 4 3 8v11zM9 17h6M9 11h6"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-kestrel" viewBox="0 0 24 24"><path class="f" d="M12 2C6.500 2 4 6 4 11v5l3 5h10l3-5v-5c0-5-2.500-9-8-9zM6 10h12v3l-3 2.500H9L6 13z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-anvil" viewBox="0 0 24 24"><path class="f" d="M3 7l4-4h10l4 4v10l-4 4H7l-4-4zM6 10h5v3H6zM13 10h5v3h-5z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-mender" viewBox="0 0 24 24"><path class="f" d="M12 2 4 6v8c0 4 4 7 8 8 4-1 8-4 8-8V6zM10.500 7h3v3.500H17v3h-3.500V17h-3v-3.500H7v-3h3.500z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-gun" viewBox="0 0 120 44"><path class="f" d="M2 17h9v-3h18v-3h4V5h14v6h29l2 3h22v2h18v5H100v2H74l-3 3H57l2 14-9 1-4-15h-7l-5 13h-9l3-14h-9l-3 5H2zM36 7v4h8V7z" fill-rule="evenodd"/></symbol>
+</defs></svg>
+<canvas id="view" aria-label="Game view"></canvas>
+
+<div id="hud" aria-hidden="true">
+  <div id="hurt"></div>
+  <canvas id="map" width="300" height="300"></canvas>
+  <div id="top"><div class="crew us"></div><b id="s0">0</b><div id="node"><span>The Cistern</span><i><u></u></i></div><b id="s1">0</b><div class="crew them"></div></div>
+  <div id="feed"></div>
+  <div id="call"></div>
+  <div id="tags"></div>
+  <div id="goal"><b>◆</b><span></span></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><s></s><em></em></div>
+  <div id="prompt"></div>
+  <div id="life"><svg class="face"><use href="#i-kestrel"/></svg><div><b></b><em></em><span></span><div class="bar sh"><i></i></div><div class="bar hp"><i></i></div></div></div>
+  <div id="kit">
+    <div id="pace"><b id="kph">0</b> km/h</div>
+    <div data-k="hook"><i></i><svg><use href="#i-hook"/></svg><kbd>E</kbd><span>Line</span></div>
+    <div data-k="dash"><i></i><svg><use href="#i-dash"/></svg><kbd>Shift</kbd><span>Dash</span></div>
+    <div data-k="fuel"><i></i><svg><use href="#i-jump"/></svg><kbd>Space</kbd><span>Jets</span></div>
+    <div data-k="ult"><i></i><svg><use href="#i-ult"/></svg><kbd>X</kbd><span>Flood</span></div>
+    <div id="ammo"><svg><use href="#i-gun"/></svg><p><b></b><span></span></p><i><u></u></i></div>
+  </div>
+  <div id="down"><b>You are down</b><span></span></div>
+</div>
+
+<div id="touch">
+  <div id="stick"><i></i></div>
+  <button data-t="fire" aria-label="Fire"><svg><use href="#i-fire"/></svg></button>
+  <button data-t="jump" aria-label="Jump and jets"><svg><use href="#i-jump"/></svg></button>
+  <button data-t="hook" aria-label="Grapple line"><svg><use href="#i-hook"/></svg></button>
+  <button data-t="dash" aria-label="Dash"><svg><use href="#i-dash"/></svg></button>
+  <button data-t="ult" aria-label="Flood"><svg><use href="#i-ult"/></svg></button>
+  <button data-t="aim" aria-label="Aim"><svg><use href="#i-aim"/></svg></button>
+  <button data-t="pause" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
+</div>
+
+<main id="menu">
+  <h1>Roofline</h1>
+  <p id="lead">Three against three over an old town behind a dam. Fly the rooftops, drop into the plaza and hold the Cistern. First crew to 100 wins.</p>
+  <div id="scores"></div>
+  <fieldset id="skill"><legend>Rival crew</legend>
+    <label><input type="radio" name="skill" id="sk-e" value="0.55"><span>Easy</span></label>
+    <label><input type="radio" name="skill" id="sk-n" value="1" checked><span>Normal</span></label>
+    <label><input type="radio" name="skill" id="sk-h" value="1.7"><span>Hard</span></label>
+  </fieldset>
+  <button id="play" disabled>Building the town…</button>
+  <button id="quit" hidden>Leave match</button>
+  <label class="slide">Look speed <input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1"></label>
+  <label class="slide">Volume <input type="range" id="vol" min="0" max="1" step="0.05" value="0.6"></label>
+  <dl id="keys">
+    <div><dt>W A S D</dt><dd>Move</dd></div><div><dt>Mouse</dt><dd>Look, left fires, right aims</dd></div>
+    <div><dt>Space</dt><dd>Jump, hold in the air for jets</dd></div><div><dt>E, hold</dt><dd>Grapple a wall or a rival</dd></div>
+    <div><dt>Shift</dt><dd>Air dash</dd></div><div><dt>X</dt><dd>Flood the spot you aim at</dd></div>
+    <div><dt>R</dt><dd>Reload</dd></div><div><dt>Tab</dt><dd>Scores</dd></div>
+  </dl>
+  <dl id="taps">
+    <div><dt>Left thumb</dt><dd>Move</dd></div><div><dt>Right thumb</dt><dd>Drag to look, also while holding Fire</dd></div>
+    <div><dt>Jets</dt><dd>Tap to jump, hold in the air to climb</dd></div><div><dt>Line</dt><dd>Hold to grapple a wall or a rival</dd></div>
+    <div><dt>Flood</dt><dd>Drown the spot you aim at</dd></div>
+  </dl>
+</main>
+<script type="module" src="game.js"></script>
+</body>
+</html>
