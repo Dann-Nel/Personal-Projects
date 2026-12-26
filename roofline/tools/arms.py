@@ -5,8 +5,8 @@ import kit; from kit import *
 from mathutils.bvhtree import BVHTree
 unit = lambda v: np.asarray(v, float) / np.linalg.norm(v)
 FING = [f'finger{f}-{j}' for f in range(1, 6) for j in (1, 2, 3)]
-PAINT = dict(back=('leather', (.052, .047, .041)), palm=('suede', (.105, .082, .06)), pad=('poly', (.03, .031, .032)), knit=('knit', (.03, .032, .034)), strap=('web', (.045, .046, .043)), sleeve=('cloth', (.082, .082, .08)), cuff=('cloth', (.056, .057, .058)),
-    shell=('armour', (.5, .5, .47)), dark=('dark', (.02, .021, .022)), steel=('steel', (.3, .3, .29)), teal=('paint', (.0, .42, .4)), glow=('glow', (.05, .85, .78)), rubber=('rubber', (.016, .016, .017)))
+PAINT = dict(back=('leather', (.07, .065, .058)), palm=('suede', (.21, .145, .09)), pad=('poly', (.03, .031, .032)), knit=('knit', (.03, .032, .034)), strap=('web', (.045, .046, .043)), sleeve=('cloth', (.082, .082, .08)), cuff=('cloth', (.056, .057, .058)),
+    shell=('armour', (.5, .5, .47)), guard=('worn', (.5, .49, .45)), dark=('dark', (.02, .021, .022)), steel=('steel', (.3, .3, .29)), teal=('paint', (.0, .42, .4)), glow=('glow', (.05, .85, .78)), rubber=('rubber', (.016, .016, .017)))
 
 def hand(H): # the left hand, fingers up, palm forwards, thumb to the right, palm centre at the origin
     ids = [i for i, n in enumerate(H.names) if n.endswith('.L') and n.split('-')[0].rstrip('.L12345') in ('finger', 'wrist', 'metacarpal')]
@@ -39,12 +39,12 @@ def glove(H):
     for f in bm.faces:
         c = np.array(f.calc_center_median()); n = np.array(f.normal); w = np.mean([[v[dl].get(i, 0) for i in range(15)] for v in f.verts], 0); d, i, t = seg(c); on = w.sum() > .45; a, b = J[FING[i]]; ax = unit(b - a)
         out = -np.array([0, 1, 0]) if i > 2 else unit(np.array([.75, -.65, .1])); out = unit(out - ax * out.dot(ax)); u = n @ out
-        m = 'back' if u > -.12 else 'palm'
+        m = 'back' if u > (-.12 if on else .12) else 'palm'
         if on:
             side_ = abs(n @ np.cross(ax, out)); 
-            if -.25 < u < .3: m = 'knit'
+            if -.25 < u < .3: m = 'palm' if u < .16 else 'knit' # the tan comes up the sides of the fingers, where the player sees it
             if u > .5 and .2 < t < .82 and i % 3 != 2: pads.setdefault(i, []).append(f)
-            if i % 3 == 2 and t > .35 and u < .25: m = 'rubber'
+            if i % 3 == 2 and t > .75 and u < .25: m = 'rubber'
         elif c[2] < wz + .004: m = 'cuff' if False else 'knit'
         elif u > .55 and -.024 < c[0] < .03 and J['finger3-1'][0][2] - .026 < c[2] < J['finger3-1'][0][2] + .003 and not on: pads.setdefault('k', []).append(f)
         f.material_index = idx[m]; f.smooth = True
@@ -52,7 +52,7 @@ def glove(H):
         fs = [f for f in fs if f.is_valid]
         if len(fs) < 3: continue
         for q in fs: q.material_index = idx['pad']
-        h = .0036 if key == 'k' else .0019; vs = {v for q in fs for v in q.verts}; rim = [v for v in vs if any(e.is_boundary or sum(l in fs for l in e.link_faces) == 1 for e in v.link_edges)]
+        h = .0024 if key == 'k' else .0019; vs = {v for q in fs for v in q.verts}; rim = [v for v in vs if any(e.is_boundary or sum(l in fs for l in e.link_faces) == 1 for e in v.link_edges)]
         for _ in range(3): # round the outline
             new = {v: sum((e.other_vert(v).co for e in v.link_edges if e.other_vert(v) in rim), Vector()) / max(1, sum(e.other_vert(v) in rim for e in v.link_edges)) for v in rim}
             for v, c in new.items(): v.co = v.co.lerp(c, .35)
@@ -63,6 +63,23 @@ def glove(H):
     for n in names: me.materials.append(mats[n]['m'])
     for n in FING: o.vertex_groups.new(name=n)
     me.shade_smooth(); co = np.zeros(len(me.vertices) * 3, 'f4'); me.vertices.foreach_get('co', co); attr(me, 'rest', co, 'FLOAT_VECTOR'); seams(me, .0022); ready(me); return o, J
+
+def guard(G, J): # ivory knuckle armour: four caps and three back panels, with real gaps for panel lines
+    bm = bmesh.new(); bm.from_mesh(G.data); t = BVHTree.FromBMesh(bm); bm.free(); K = [J[f'finger{i}-1'][0] for i in (5, 4, 3, 2)]; ys = min(k[1] for k in K) - .1
+    def y(x, z): h = t.ray_cast(Vector((x, ys, z)), Vector((0, 1, 0))); return h[0].y if h[0] else None
+    def plate(name, quad, h, mat='guard', dome=0, n=4): # quad: corners as (x, z), low left, low right, high right, high left
+        q = [np.array(c, float) for c in quad]; at = lambda u, v: (q[0] * (1 - u) + q[1] * u) * (1 - v) + (q[3] * (1 - u) + q[2] * u) * v; P = []; mid = y(*at(.5, .5)); U = [0, *np.linspace(.16, .84, n - 1), 1]; m = len(U)
+        for v in U:
+            for u in U: a = at(u, v); edge = min(u, v, 1 - u, 1 - v) == 0; b = y(*a); b = mid if b is None else min(b, mid + .004); P.append((a[0], b - (h * .45 if edge else h + dome * (1 - (2 * u - 1) ** 2) * (1 - (2 * v - 1) ** 2)), a[1]))
+        rim = [*range(m), *(i * m + m - 1 for i in range(1, m)), *(m * m - 2 - i for i in range(m - 1)), *((m - 2 - i) * m for i in range(m - 2))]; k = len(rim); b0 = len(P); P += [(P[i][0], P[i][1] + h * .45 + .0025, P[i][2]) for i in rim]
+        add(name, P, [(a * m + i, a * m + i + 1, (a + 1) * m + i + 1, (a + 1) * m + i) for a in range(m - 1) for i in range(m - 1)] + [(rim[i], rim[(i + 1) % k], b0 + (i + 1) % k, b0 + i) for i in range(k)], mat)
+    xs = [k[0] for k in K]; e = [xs[0] - .0085, *((a + b) / 2 for a, b in zip(xs, xs[1:])), xs[3] + .0085]; g = .0007
+    for i, k in enumerate(K): z = k[2]; plate('cap', [(e[i] + g, z - .012), (e[i + 1] - g, z - .012), (e[i + 1] - g - .0014, z + .009), (e[i] + g + .0014, z + .009)], .0034, dome=.0034, n=5)
+    lo = [k[2] - .0135 for k in K]; b = lo[2] - .027; w = (e[4] - e[0]) / 3; a = [e[0], e[0] + w, e[4] - w, e[4]]; top = np.interp(a, xs, lo); c = [a[0] + .009, a[1] + .003, a[2] - .003, a[3] - .009]
+    for i in range(3): plate('panel', [(c[i] + g, b + (.006 if i == 0 else 0)), (c[i + 1] - g, b + (.004 if i == 2 else 0)), (a[i + 1] - g, top[i + 1]), (a[i] + g, top[i])], .0036 if i == 1 else .0028)
+    m = (c[1] + c[2]) / 2; plate('stripe', [(m - .0016, b + .005), (m + .0016, b + .005), (m + .0016, top[1] - .005), (m - .0016, top[1] - .005)], .0043, 'teal')
+    for x in (c[1] + .0045, c[2] - .0045): plate('screw', [(x - .0013, b + .003), (x + .0013, b + .003), (x + .0013, b + .0056), (x - .0013, b + .0056)], .0041, 'steel')
+    return join([G] + finish(), 'glove')
 
 # ---------- closing the hand on something
 def bend(J, ang, spread=(0, 0, 0, 0, 0)): # ang[finger][joint] in degrees: a matrix for every finger bone
@@ -149,7 +166,7 @@ def wrist(): # strap, buckle and knitted cuff where glove meets sleeve; origin a
 
 def build(src, out, size=2048, samples=8, save=True, lite=False):
     clear('Arms'); palette(PAINT); H = Human(src, [('macrodetails/caucasian-male-young', 1), ('macrodetails/universal-male-young-averagemuscle-averageweight', 1)])
-    G, J = glove(H); wr = J['wrist'][0]
+    G, J = glove(H); wr = J['wrist'][0]; G = guard(G, J)
     wrist(); W = join(finish(), 'wrist'); launcher(); L = join(finish(), 'launcher'); S = grid('sleeve', crumple(steps=200 if lite else 700), 2, 'sleeve')
     print('tris', {o.name: tris(o) for o in (G, W, L, S)}, 'wrist', wr.round(3)); return dict(G=G, J=J, W=W, L=L, S=S, wr=wr)
 def rifle(path, part=''): # a finished gun, only as something to hold
@@ -163,10 +180,10 @@ def along(at, d, up, mirror=False): # a sleeve's place: z runs from elbow to wri
     z = -unit(d); y = np.asarray(up, float) * -1; y = unit(y - z * y.dot(z)); x = np.cross(y, z) * (-1 if mirror else 1); return Matrix([[*r, p] for r, p in zip(np.stack([x, y, z], 1), at)] + [[0, 0, 0, 1]])
 HOLDS = dict(
     right=dict(palm=(.0395, -.112, -.098), fingers=(-.06, 1, -.2), normal=(-1, .05, .1), mirror=True, start=[[6, 4, 4], [8, 14, 10], [4, 4, 4], [4, 4, 4], [4, 4, 4]], stop=[[60, 60, 55], [14, 40, 26], [92, 100, 70], [92, 100, 70], [92, 100, 70]], use=(0, 1, 2, 3, 4), spread=(0, 0, 0, 0, 0), elbow=(.115, -.40, -.215), up=(.75, .1, .65)),
-    support=dict(palm=(-.012, .39, -.046), fingers=(.86, .5, -.02), normal=(.08, 0, 1), mirror=False, start=[[0, 0, 0], [2, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2]], stop=[[50, 45, 40], [92, 95, 65], [92, 95, 65], [92, 95, 65], [92, 95, 65]], use=(0, 1, 2, 3, 4), spread=(0, 0, 0, 0, 0), elbow=(-.30, -.47, -.24), up=(-.45, .2, .85)),
-    # Anvil's minigun: the rear grip, and the bar on top from above
+    support=dict(palm=(-.06, .25, -.03), fingers=(0, .45, .88), normal=(.92, .3, -.15), mirror=False, start=[[0, 0, 0], [2, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2]], stop=[[50, 45, 40], [92, 95, 65], [92, 95, 65], [92, 95, 65], [92, 95, 65]], use=(0, 1, 2, 3, 4), spread=(0, 0, 0, 0, 0), elbow=(-.34, -.08, -.5), up=(-.6, -.5, .3)),
+    # Anvil's minigun: the rear grip, and the left side of the body, so the arm stays clear of the gun
     bigright=dict(palm=(.037, -.074, -.112), fingers=(-.06, 1, -.25), normal=(-1, .05, .1), mirror=True, start=[[6, 4, 4], [8, 14, 10], [4, 4, 4], [4, 4, 4], [4, 4, 4]], stop=[[60, 60, 55], [16, 44, 28], [92, 100, 70], [92, 100, 70], [92, 100, 70]], use=(0, 1, 2, 3, 4), spread=(0, 0, 0, 0, 0), elbow=(.115, -.40, -.215), up=(.75, .1, .65)),
-    bigsupport=dict(palm=(-.022, .19, .13), fingers=(.86, .5, -.12), normal=(.12, 0, -1), mirror=False, start=[[0, 0, 0], [2, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2]], stop=[[40, 40, 30], [70, 80, 50], [70, 80, 50], [70, 80, 50], [70, 80, 50]], use=(0, 1, 2, 3, 4), spread=(0, 0, 0, 0, 0), elbow=(-.33, -.36, .02), up=(-.3, .1, .95)))
+    bigsupport=dict(palm=(-.1, .24, -.03), fingers=(.2, .5, .85), normal=(1, .15, -.1), mirror=False, start=[[0, 0, 0], [2, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2]], stop=[[40, 40, 30], [70, 80, 50], [70, 80, 50], [70, 80, 50], [70, 80, 50]], use=(0, 1, 2, 3, 4), spread=(0, 0, 0, 0, 0), elbow=(-.36, -.05, -.52), up=(-.7, -.4, .3)))
 def place(B, gun, bvh, big):
     J, out = B['J'], {}; rel = [[8, 6, 4], [9, 12, 8], [7, 10, 8], [9, 12, 9], [13, 14, 10]]; G = B['G']
     out['hand_open'] = copy(G, 'hand_open', pose(G, bend(J, rel, (0, 3, 0, -3, -7)), np.eye(4)))

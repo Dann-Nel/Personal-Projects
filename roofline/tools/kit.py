@@ -75,10 +75,10 @@ def knife(fn, *a, **k): o = fn(*a, **k); parts.remove(o); o.hide_render = True; 
 def move(o, loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1)): o.matrix_world = Matrix.LocRotScale(Vector(loc), __import__('mathutils').Euler(rot), Vector(scale)) @ o.matrix_world; return o
 
 # ---------- materials. kind: (roughness, metal, edge wear, dirt, grain size, grain strength, weave)
-KIND = dict(coat=(.46, .5, .8, .55, 1500, .1, 0), armour=(.5, .0, .75, .6, 900, .12, 0), poly=(.62, 0, .3, .5, 900, .3, 0), dark=(.42, .75, .7, .5, 1500, .1, 0), steel=(.32, 1, .3, .6, 1500, .08, 0), rubber=(.82, 0, 0, .5, 620, .5, 0),
+KIND = dict(coat=(.46, .5, .8, .55, 1500, .1, 0), armour=(.5, .0, .75, .6, 900, .12, 0), worn=(.52, 0, 1, 1.1, 900, .2, 0), poly=(.62, 0, .3, .5, 900, .3, 0), dark=(.42, .75, .7, .5, 1500, .1, 0), steel=(.32, 1, .3, .6, 1500, .08, 0), rubber=(.82, 0, 0, .5, 620, .5, 0),
     leather=(.58, 0, .3, .55, 420, .45, 0), suede=(.9, 0, .15, .5, 1100, .5, 0), cloth=(.92, 0, 0, .5, 1200, .2, 1), knit=(.95, 0, 0, .4, 1200, .2, 2), web=(.86, 0, .12, .55, 1200, .2, 3), glow=(.4, 0, 0, 0, 1, 0, 0), lens=(.07, 0, 0, 0, 1, 0, 0), skin=(.5, 0, 0, .12, 900, .18, 0), hair=(.6, 0, 0, .2, 900, .5, 0), paint=(.45, 0, .7, .5, 900, .1, 0),
     wood=(.6, 0, .25, .7, 500, .5, 0), woody=(.6, 0, .25, .7, 500, .5, 0), woodz=(.6, 0, .25, .7, 500, .5, 0), stone=(.9, 0, .15, .8, 420, 1.6, 0))
-BARE = dict(coat=(.36, .35, .33), dark=(.36, .35, .33), steel=(.5, .49, .47), armour=(.3, .27, .23), paint=(.3, .29, .27), leather=(.2, .15, .1))
+BARE = dict(coat=(.36, .35, .33), dark=(.36, .35, .33), steel=(.5, .49, .47), armour=(.3, .27, .23), worn=(.13, .12, .11), paint=(.3, .29, .27), leather=(.2, .15, .1))
 mats = {}
 def material(key, kind, col, texel=1.0):
     ro, me, we, di, gs, gk, wv = KIND[kind]; m = bpy.data.materials.new(key); m.use_nodes = True; N, L = m.node_tree.nodes, m.node_tree.links; N.clear()
@@ -88,7 +88,7 @@ def material(key, kind, col, texel=1.0):
     mix = lambda f, a, b, t='MIX': [x := n('Mix', data_type='RGBA', blend_type=t), [put(x.inputs[i], v) for i, v in ((0, f), (6, a), (7, b))]][0].outputs[2]
     noise = lambda s, d, v: [x := n('TexNoise'), put(x.inputs['Scale'], s), put(x.inputs['Detail'], d), L.new(v, x.inputs['Vector'])][0].outputs[0]
     pos = n('Attribute', attribute_name='rest').outputs['Vector']; geo = n('NewGeometry'); bev = n('Bevel', samples=6); put(bev.inputs['Radius'], .002 * texel); dot = n('VectorMath', operation='DOT_PRODUCT'); L.new(bev.outputs[0], dot.inputs[0]); L.new(geo.outputs['Normal'], dot.inputs[1])
-    fine, big = noise(70, 6, pos), noise(13, 4, pos); wear = M('MULTIPLY', M('MULTIPLY', M('SUBTRACT', M('ADD', M('MULTIPLY', M('SUBTRACT', 1, dot.outputs['Value']), 9), M('MULTIPLY', fine, 1.1)), .93), 5, True), we)
+    fine, big = noise(70, 6, pos), noise(13, 4, pos); wear = M('MULTIPLY', M('MULTIPLY', M('SUBTRACT', M('ADD', M('MULTIPLY', M('SUBTRACT', 1, dot.outputs['Value']), 9), M('MULTIPLY', fine, 1.1)), .64 if kind == 'worn' else .93), 5, True), we)
     ao = n('AmbientOcclusion', samples=8); put(ao.inputs['Distance'], .03 * texel); aof = M('POWER', ao.outputs['AO'], 1.25); dirt = M('MULTIPLY', M('MULTIPLY', M('SUBTRACT', 1, aof), M('ADD', big, .25), True), di * 1.3)
     seam = n('Attribute', attribute_name='seam').outputs['Fac']; pic = n('Attribute', attribute_name='tint').outputs['Color']; amt = n('Attribute', attribute_name='tint').outputs['Alpha']
     base = mix(amt, (*col, 1), pic); calm = .7 if texel < 1.3 else .4; tone = M('ADD', M('MULTIPLY', big, calm), 1 - calm / 2); color = mix(1, base, tone, 'MULTIPLY'); H = 0; Hs = []
@@ -97,7 +97,7 @@ def material(key, kind, col, texel=1.0):
         color = mix(1, color, M('ADD', M('MULTIPLY', th, .14), .92), 'MULTIPLY'); fade = M('SUBTRACT', noise(24, 5, pos), .42); color = mix(M('MULTIPLY', fade, .45, True), color, mix(.45, color, (.42, .41, .38, 1))); Hs.append((th, .00016 * texel))
     color = mix(M('MULTIPLY', seam, .55), color, mix(1, color, (.35, .35, .35, 1), 'MULTIPLY')); bare = BARE.get(kind)
     if we: color = mix(wear, color, (*bare, 1) if bare else mix(.35, color, (.4, .39, .36, 1)))
-    if kind in ('coat', 'dark', 'armour', 'paint', 'poly'): # long thin scratches
+    if kind in ('coat', 'dark', 'armour', 'worn', 'paint', 'poly'): # long thin scratches
         mp = n('Mapping'); put(mp.inputs['Scale'], (60, 9, 200)); put(mp.inputs['Rotation'], (.5, .3, .2)); L.new(pos, mp.inputs[0]); scr = M('MULTIPLY', M('MULTIPLY', M('SUBTRACT', noise(3, 2, mp.outputs[0]), .68), 14, True), .3); color = mix(scr, color, (*(bare or (.2, .2, .2)), 1))
     if kind.startswith('wood'): # grain runs along x, y or z
         gm = n('Mapping'); put(gm.inputs['Scale'], {'wood': (2.2, 46, 46), 'woody': (46, 2.2, 46), 'woodz': (46, 46, 2.2)}[kind]); L.new(pos, gm.inputs[0]); grain = noise(1, 7, gm.outputs[0]); color = mix(1, color, M('ADD', M('MULTIPLY', grain, 1.5), .25), 'MULTIPLY'); Hs.append((grain, .0009 * texel))

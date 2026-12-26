@@ -416,11 +416,11 @@ function view(dt, t) {
   // the gun lags behind the look, dips while reloading and centres when aiming
   swayX += (clamp((look.yaw - lyaw) * 1.4, -0.09, 0.09) - swayX) * e(12); swayY += (clamp((look.pitch - lpitch) * 1.4, -0.09, 0.09) - swayY) * e(12); lyaw = look.yaw; lpitch = look.pitch;
   breath += dt * (1.5 + sp * 0.06); tilt += ((me.sliding ? wall * 1.4 : me.hook ? 0.2 : me.dashT > 0 ? -0.14 : 0) - tilt) * e(9); drop += ((me.jetting ? -0.02 : me.ground ? 0 : 0.012) - drop) * e(6); vm.light.intensity *= exp(-30 * dt);
-  const h = 1 - aim, g = vm.gun, rl = me.reloadT > 0 ? sin(clamp((1.5 - me.reloadT) / 1.5, 0, 1) * PI) : 0, hip = camera.aspect < 1 ? 0.13 : 0.2;
-  g.position.set(hip * h + sin(bob) * 0.008 * h + swayX * 0.5, -0.19 * h - 0.128 * aim + drop * h + sin(breath) * 0.0028 * (1 - aim * 0.7) + abs(cos(bob)) * 0.008 * h - swayY * 0.4 - rl * 0.13 + clamp(-me.vel.y * 0.0016, -0.03, 0.03) * h, -0.56 + kick * 0.05 + aim * 0.19);
+  const h = 1 - aim, g = vm.gun, rl = me.reloadT > 0 ? sin(clamp((1.5 - me.reloadT) / 1.5, 0, 1) * PI) : 0, hip = camera.aspect < 1 ? 0.12 : 0.18;
+  g.position.set(hip * h + sin(bob) * 0.008 * h + swayX * 0.5, -0.18 * h - 0.128 * aim + drop * h + sin(breath) * 0.0028 * (1 - aim * 0.7) + abs(cos(bob)) * 0.008 * h - swayY * 0.4 - rl * 0.13 + clamp(-me.vel.y * 0.0016, -0.03, 0.03) * h, -0.4 + kick * 0.05 + aim * 0.03);
   g.rotation.set(kick * 0.045 * (1 - aim * 0.7) + swayY * 0.6 - rl * 0.75, 0.06 * h + swayX * 0.8, 0.05 * h + roll * 0.6 + rl * 0.55 + tilt * h + twist * kick + sin(breath * 0.5) * 0.004);
   if (vm.heavy) { // carried low and never raised to the eye; the barrels wind up and run down
-    g.position.set(hip * (1.1 - aim * 0.25) + sin(bob) * 0.012 + swayX * 0.4, -0.4 + aim * 0.05 + drop + sin(breath) * 0.004 + abs(cos(bob)) * 0.012 - swayY * 0.4 - rl * 0.16, -0.3 + kick * 0.025); g.rotation.x = 0.09 + kick * 0.012 + swayY * 0.6 - rl * 0.6; g.rotation.y += 0.05;
+    g.position.set(hip * (1.1 - aim * 0.25) + sin(bob) * 0.012 + swayX * 0.4, -0.33 + aim * 0.05 + drop + sin(breath) * 0.004 + abs(cos(bob)) * 0.012 - swayY * 0.4 - rl * 0.16, -0.34 + kick * 0.025); g.rotation.x = 0.09 + kick * 0.012 + swayY * 0.6 - rl * 0.6; g.rotation.y += 0.05;
     spin += ((me.inp.fire && me.reloadT <= 0 ? 30 : 0) - spin) * e(5); if (vm.barrels) vm.barrels.rotation.z += spin * dt;
   }
   vm.flash.material.opacity *= exp(-38 * dt); armUp += ((me.hook ? 1 : 0) - armUp) * e(14); vm.left.visible = armUp > 0.02; vm.support.visible = armUp < 0.5;
@@ -433,7 +433,7 @@ function bracing(dt, e) {
   const on = me.sliding && me.wall && !me.hook; let d = 9;
   if (on) {
     wn.set(me.wall.x, 0, me.wall.z).normalize(); wf.set(0, 0, -1).applyQuaternion(camera.quaternion).setY(0); wf.addScaledVector(wn, -wf.dot(wn)).normalize();
-    wp.copy(camera.position).addScaledVector(wf, 0.5); wp.y -= 0.06; d = castWorld(match.solids, wp, { x: -wn.x, y: 0, z: -wn.z }, 2).t;
+    wp.copy(camera.position).addScaledVector(wf, 0.72); wp.y -= 0.1; d = castWorld(match.solids, wp, { x: -wn.x, y: 0, z: -wn.z }, 2).t;
     const side = wn.x * cos(look.yaw) - wn.z * sin(look.yaw) < 0 ? -1 : 1; // -1: the wall is on the right
     if (vm.root.scale.x !== side) { if (brace < 0.1) { vm.root.scale.x = side; swap = 1; } d = 9; }
   } else if (vm.root.scale.x < 0 && brace < 0.05) { vm.root.scale.x = 1; swap = 1; }

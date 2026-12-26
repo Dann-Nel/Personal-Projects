@@ -563,7 +563,7 @@ const LOOK = {
   kestrel: { armour: 0xd9dbd6, mark: 0x2fe0d0, bulk: 0.94 }, anvil: { armour: 0x9c8a5e, mark: 0xffb02e, bulk: 1.26 },
   mender: { armour: 0xe6e2d4, mark: 0x4fd67c, bulk: 0.96 }, cipher: { armour: 0x3b3550, mark: 0xb07cff, bulk: 0.9 },
 };
-const SLEEVE = { kestrel: [0.8, 0.92, 1.15], anvil: [0.85, 0.88, 0.6], mender: [0.72, 0.9, 0.62], cipher: [0.72, 0.52, 0.95] }, SIGHT = 0.128;
+const SLEEVE = { kestrel: [1, 1.06, 1.14], anvil: [0.85, 0.88, 0.6], mender: [0.72, 0.9, 0.62], cipher: [0.72, 0.52, 0.95] }, SIGHT = 0.128;
 // Far away an operator's outline takes the crew colour, so nobody gets lost against the stone: a shell turned inside out that grows with distance.
 const inkMat = color => new THREE.ShaderMaterial({
   side: THREE.BackSide, uniforms: { c: { value: new THREE.Color(color) } },
