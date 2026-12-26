@@ -57,7 +57,7 @@ function pass(renderer, size, type, frag, uniforms, o = {}) {
   const t = new THREE.WebGLRenderTarget(size, size, {
     type, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, colorSpace: o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace,
     generateMipmaps: !o.raw, minFilter: o.raw ? THREE.NearestFilter : THREE.LinearMipmapLinearFilter, magFilter: o.raw ? THREE.NearestFilter : THREE.LinearFilter,
-    anisotropy: o.raw ? 1 : Math.min(16, renderer.capabilities.getMaxAnisotropy()),
+    anisotropy: o.raw ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy()),
   });
   quad.material = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: 'precision highp float;varying vec2 v;' + frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false });
   const was = renderer.getRenderTarget(); renderer.setRenderTarget(t); renderer.render(quad, flatCam); renderer.setRenderTarget(was); quad.material.dispose();
@@ -104,15 +104,17 @@ C.fog_fragment = `#ifdef USE_FOG
 // Weather on town surfaces, in world space so that the repeat of a map never shows:
 // large stains, rain streaks, damp and moss low down and beside the falls.
 let grime;
+export const carve = { value: 1 }; // 0 turns the parallax below off on slower machines
 // `deep` (metres) turns on parallax: the eye ray is walked through the height map near the camera, so joints have real depth.
 export function weather(renderer, mat, { moss = 1, streak = 1, deep = 0 } = {}) {
   grime ??= pass(renderer, 512, THREE.UnsignedByteType, `${NOISE}void main(){gl_FragColor=vec4(fb(v,4.,6),fb(v+.37,7.,6),fb(v*vec2(1.,1.)+.7,24.,4),1.);}`, {}).texture;
   mat.onBeforeCompile = s => {
     s.uniforms.grime = { value: grime };
+    s.uniforms.carve = carve;
     if (deep) s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       vec2 pUv=vMapUv;{vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition),N=normalize(cross(q0,q1)),V=normalize(vViewPosition);vec2 s0=dFdx(vMapUv),s1=dFdy(vMapUv);
         float near=smoothstep(16.,7.,length(vViewPosition)),nv=dot(N,V);
-        if(near>0.&&nv>.05){vec3 a=cross(q1,N),b=cross(N,q0),w=-(V-N*nv)/max(nv,.22);float det=dot(q0,a);vec2 go=vec2(dot(w,a*s0.x+b*s1.x),dot(w,a*s0.y+b*s1.y))/det*${deep.toFixed(3)}*near;
+        if(carve>0.&&near>0.&&nv>.05){vec3 a=cross(q1,N),b=cross(N,q0),w=-(V-N*nv)/max(nv,.22);float det=dot(q0,a);vec2 go=vec2(dot(w,a*s0.x+b*s1.x),dot(w,a*s0.y+b*s1.y))/det*${deep.toFixed(3)}*near;
           float lay=0.,h=1.-textureGrad(aoMap,pUv,s0,s1).a,was=h;for(int i=0;i<12;i++){if(lay>=h)break;was=h-lay;lay+=1./12.;pUv+=go/12.;h=1.-textureGrad(aoMap,pUv,s0,s1).a;}
           float over=lay-h;pUv-=go/12.*clamp(over/max(over+was,1e-4),0.,1.);}}
       #define vMapUv pUv
@@ -120,7 +122,7 @@ export function weather(renderer, mat, { moss = 1, streak = 1, deep = 0 } = {}) 
       #define vAoMapUv pUv
       #define vRoughnessMapUv pUv
       #define vMetalnessMapUv pUv`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grime;float wet,mossy;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grime;uniform float carve;float wet,mossy;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 W=vFogW;vec2 side=vec2(W.x*.74+W.z*.67+W.x*W.z*.004,W.y);
         vec3 g1=texture2D(grime,side*vec2(.031,.043)).rgb,g2=texture2D(grime,W.xz*.047+W.y*.03).rgb,g3=texture2D(grime,side*vec2(.33,.021)).rgb;

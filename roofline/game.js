@@ -4,6 +4,8 @@ import { Match, sectionAt, castWorld, lookDir, EYE, DAM_R, NODE_R } from './sim.
 import { buildWorld, loadArt, lumps, makeFigure, makeViewmodel, TEAM } from './world.js';
 import { poseBody } from './people.js';
 import { makePost } from './post.js';
+import { MOVES } from './shade.js';
+import { carve } from './materials.js';
 
 const $ = s => document.querySelector(s), { PI, sin, cos, abs, min, max, hypot, atan2, exp, random } = Math;
 const clamp = (v, a, b) => min(b, max(a, v)), V3 = THREE.Vector3, body = document.body;
@@ -19,15 +21,22 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(74, 1, 0.08, 700);
 scene.add(camera);
-const post = makePost(renderer, scene, camera, lite), LOW = min(devicePixelRatio, 1);
-let ratio = min(devicePixelRatio, 2);
+const post = makePost(renderer, scene, camera, lite);
+// Picture quality, best first: resolution, smoothing samples, contact shadows, blur when fast or aiming, depth in the brickwork. A steady frame rate matters more than any of them.
+const TIERS = [[1, lite ? 2 : 4, 1, 1, 1], [1, 0, 1, 1, 1], [1, 0, 0, 0, 0], [0.85, 0, 0, 0, 0], [0.7, 0, 0, 0, 0], [0.58, 0, 0, 0, 0], [0.5, 0, 0, 0, 0]], PICK = { high: 0, medium: 3, low: 5 };
+let tier = 0, ratio = 1, fancy = 1;
+function quality(n) {
+  const [scale, samples, ao, fx, deep] = TIERS[tier = n]; ratio = min(devicePixelRatio, 2) * scale; fancy = fx; carve.value = deep; post.main.ao = !!ao; post.edges(!n); world.sharp(lite || n > 1 ? 2048 : 4096);
+  if (post.main.rt.samples !== samples) { post.main.rt.samples = samples; post.main.rt.dispose(); }
+  fit();
+}
 function fit() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); post.size(w, h, ratio); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-addEventListener('resize', fit);
+addEventListener('resize', () => quality(tier));
 
 let match = new Match({ human: false, seed: 3 }), me = null, playing = false, paused = false;
 const art = loadArt(renderer, lite), world = buildWorld(scene, renderer, match.town, lite), vm = makeViewmodel();
 camera.add(vm.root);
-fit();
+quality(0);
 
 /* ---------- effects ---------- */
 const v1 = new V3(), v2 = new V3(), q1 = new THREE.Quaternion(), m1 = new THREE.Matrix4(), UP = new V3(0, 1, 0), c3 = new V3(), c1 = new THREE.Color();
@@ -53,7 +62,7 @@ function puff(p, o) { // o: n, spread, tall, speed, up, dir, size, grow, life, c
 const pool = (n, geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m1.makeScale(0, 0, 0); for (let i = 0; i < n; i++) m.setMatrixAt(i, m1); scene.add(m); return m; };
 const white = m => { for (let i = 0; i < m.count; i++) m.setColorAt(i, c1.set(0xffffff)); };
 const DN = 260, debris = pool(DN, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.8 })), chunks = Array(DN).fill(null); let di = 0;
-debris.castShadow = true; white(debris);
+debris.castShadow = true; debris.layers.enable(MOVES); white(debris);
 function burst(p, n, colors, size, speed, wide = 1.4) {
   for (let k = 0; k < n; k++) {
     di = (di + 1) % DN; const long = random() < 0.5;
@@ -64,7 +73,7 @@ function burst(p, n, colors, size, speed, wide = 1.4) {
 }
 // Pieces of wall, modelled in Blender: plaster and brick. Made once the models are in.
 const RN = lite ? 40 : 90; let rocks = [], ri = 0;
-const makeRocks = () => { rocks = lumps().map(m => { const mesh = pool(RN, m.geometry, m.material); mesh.castShadow = !lite; return { mesh, list: Array(RN).fill(null) }; }); };
+const makeRocks = () => { rocks = lumps().map(m => { const mesh = pool(RN, m.geometry, m.material); mesh.castShadow = !lite; mesh.layers.enable(MOVES); return { mesh, list: Array(RN).fill(null) }; }); };
 function crumble(p, n, side, count) { // thrown out of a wall section, both ways
   for (let i = 0; i < count; i++) {
     ri = (ri + 1) % (RN * 2); const s = 0.08 + random() ** 2 * 0.24, u = (random() - 0.5) * 2.4, out = random() < 0.7 ? 1 : -1, a = (random() - 0.5) * 4, w = (1 + random() * 5) * out;
@@ -101,7 +110,7 @@ const columns = Array.from({ length: 4 }, () => {
   const w = new THREE.Mesh(new THREE.RingGeometry(6.9, 7.5, 64).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
   m.visible = w.visible = false; scene.add(m, w); return { m, w, t: 0, warn: 0 };
 });
-let figs = [], shake = 0, kick = 0, step = 0;
+let figs = [], shake = 0, kick = 0, step = 0, lastY = 0, stood = false;
 
 function dress() { // one figure, rope and name tag per character
   for (const f of figs) { scene.remove(f.g, f.rope); f.g.traverse(o => { o.geometry?.dispose(); o.skeleton?.dispose(); }); f.tag.remove(); }
@@ -109,7 +118,7 @@ function dress() { // one figure, rope and name tag per character
     const f = makeFigure(c.kind, c.team); f.c = c; f.rope = new THREE.Mesh(ropeG, ropeM); f.rope.visible = false; f.rope.frustumCulled = false;
     f.tag = document.createElement('div'); f.tag.className = `tag t${c.team}`; f.tag.innerHTML = '<span></span><i><u></u></i>'; f.tag.firstChild.textContent = c.name;
     f.bar = f.tag.querySelector('u'); f.bar.style.background = c.team ? 'var(--them)' : 'var(--us)';
-    $('#tags').append(f.tag); scene.add(f.g, f.rope); return f;
+    $('#tags').append(f.tag); scene.add(f.g, f.rope); f.g.traverse(o => o.layers.enable(MOVES)); return f;
   });
   // The new match has its own stalls, in the same order as the ones on screen.
   const meshes = [...world.stalls.values()]; world.stalls.clear();
@@ -359,7 +368,7 @@ const on = {
     const r = rings.reduce((a, b) => b.t > a.t ? b : a); r.t = 0; r.position.set(c.pos.x, c.pos.y + 1.1, c.pos.z); sound({ p: own(c), tone: 320, to: 1250, dur: 0.45, vol: 0.3 }); sound({ p: own(c), tone: 160, to: 620, dur: 0.6, vol: 0.2, type: 'triangle' });
     if (c === me) call(found.length ? `${found.length} marked` : 'Nobody in range'); if (found.includes(me)) sound({ tone: 880, to: 440, dur: 0.4, vol: 0.25, type: 'square' });
   },
-  smash({ s }) { world.stalls.get(s).visible = false; burst({ x: s.x, y: 0.8, z: s.z }, 34, [0xa27a4e, 0x7a5a3b, 0xf6ecd8, 0xd2452f, 0xe8b62e], 0.13, 9); puff({ x: s.x, y: 1, z: s.z }, { n: 12, speed: 2.6, size: 0.8, grow: 2, life: 1, color: 0xcdb48c, alpha: 0.5, spread: 1.6 }); sound({ p: s, noise: 1800, to: 120, dur: 0.35, vol: 0.6 }); },
+  smash({ s }) { world.stalls.get(s).visible = false; world.redraw(); burst({ x: s.x, y: 0.8, z: s.z }, 34, [0xa27a4e, 0x7a5a3b, 0xf6ecd8, 0xd2452f, 0xe8b62e], 0.13, 9); puff({ x: s.x, y: 1, z: s.z }, { n: 12, speed: 2.6, size: 0.8, grow: 2, life: 1, color: 0xcdb48c, alpha: 0.5, spread: 1.6 }); sound({ p: s, noise: 1800, to: 120, dur: 0.35, vol: 0.6 }); },
   sluice({ p, c }) {
     const k = columns.reduce((a, b) => b.t + b.warn < a.t + a.warn ? b : a); k.m.position.set(p.x, 0, p.z); k.w.position.set(p.x, 0.12, p.z); k.t = 0; k.warn = 1; k.w.material.color.set(TEAM[c.team]);
     sound({ p, tone: 70, to: 180, dur: 0.9, vol: 0.5, type: 'sawtooth' }); if (c.team && me && !me.dead && hypot(me.pos.x - p.x, me.pos.z - p.z) < 9) call('Flood under you. Move');
@@ -397,6 +406,7 @@ function view(dt, t) {
   if (!me) { const a = t * 0.05 + 0.6; camera.position.set(cos(a) * 46, 27 + sin(t * 0.11) * 4, sin(a) * 46); camera.lookAt(cos(a + 2.4) * 8, 6, sin(a + 2.4) * 8); setFov(62); return; }
   if (me.dead) { const k = min(1, (5 - me.respawn) / 1.5); camera.position.set(me.pos.x + sin(look.yaw) * 5 * k, me.pos.y + EYE + 4 * k, me.pos.z + cos(look.yaw) * 5 * k); camera.rotation.set(-0.5 * k, look.yaw, 0, 'YXZ'); vm.root.visible = false; setFov(74); return; }
   vm.root.visible = true; const sp = hypot(me.vel.x, me.vel.z), e = k => 1 - exp(-k * dt), rx = cos(look.yaw), rz = -sin(look.yaw);
+  const rise = me.pos.y - lastY; if (stood && me.ground && abs(rise) > 0.04 && abs(rise) < 0.7) step = clamp(step - rise, -0.7, 0.7); lastY = me.pos.y; stood = me.ground; // glide over kerbs, sills and rubble
   bob += me.ground ? sp * dt * 1.55 : 0; step -= step * e(9); shake = max(0, shake - dt * 1.8); kick *= exp(-16 * dt);
   const side = me.vel.x * rx + me.vel.z * rz, wall = me.sliding && me.wall ? Math.sign(me.wall.x * rx + me.wall.z * rz) * -0.26 : 0;
   roll += ((calm ? 0 : clamp(-side * 0.0065, -0.13, 0.13) + (calm ? 0 : wall)) - roll) * e(7); const sh = calm ? 0 : shake * shake * 0.09;
@@ -468,8 +478,8 @@ function effects(dt, t) {
       wind3.setMatrixAt(i, m1.compose(g, q1, v1.set(0.008, 0.008, (0.5 + pace * 0.09) * rushing)));
     } wind3.instanceMatrix.needsUpdate = true;
   }
-  post.look.rush.value += ((calm ? 0 : clamp((pace - 13) / 16, 0, 1) * 0.9 + (me?.dashT > 0 ? 0.5 : 0)) - post.look.rush.value) * min(1, dt * 7);
-  post.look.aim.value = me && !me.dead ? max(aim, me.sliding && !calm ? 0.35 : 0) : 0;
+  post.look.rush.value += ((calm || !fancy ? 0 : clamp((pace - 13) / 16, 0, 1) * 0.9 + (me?.dashT > 0 ? 0.5 : 0)) - post.look.rush.value) * min(1, dt * 7);
+  post.look.aim.value = me && !me.dead ? max(aim, me.sliding && !calm ? 0.35 : 0) * fancy : 0;
   shots.forEach((s, i) => {
     if (!s) return; s.t += dt * 260; const a = min(s.d, s.t), b = min(s.d, s.t + 9), l = b - a; v1.copy(s.b).sub(s.a).divideScalar(s.d || 1); q1.setFromUnitVectors(v2.set(0, 0, 1), v1);
     m1.compose(v2.copy(s.a).addScaledVector(v1, (a + b) / 2), q1, l > 0 ? v1.set(0.02, 0.02, l) : v1.set(0, 0, 0)); tracers.setMatrixAt(i, m1); if (l <= 0) shots[i] = null;
@@ -483,7 +493,7 @@ function effects(dt, t) {
 let last = 0, clock = 0, slow = 0.016, lagging = 0, frames = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const raw = (now - last) / 1000, dt = clamp(raw, 0.001, 0.05); last = now;
+  const raw = (now - last) / 1000, dt = clamp(raw, 0.001, 0.1); last = now;
   if (!paused) {
     clock += dt; if (me) read(dt);
     for (let n = Math.ceil(dt * 60 - 0.01) || 1, i = 0; i < n; i++) match.step(dt / n);
@@ -492,11 +502,17 @@ function frame(now) {
     chainT -= dt; markT -= dt; $('#cross em').style.opacity = markT > 0 ? 1 : 0;
     effects(dt, clock); if (me) hud();
   }
-  // Phones redraw the shadows every third frame.
-  renderer.shadowMap.needsUpdate = !lite || frames++ % 3 === 0; post.comp.render();
-  // Drop resolution on machines that cannot keep up.
-  if (raw < 0.2) { slow += (raw - slow) * 0.03; lagging = slow > 0.0225 ? lagging + 1 : 0; if (lagging > 90 && (ratio > LOW || post.main.ao)) { if (ratio > LOW) ratio = max(LOW, ratio * 0.87); else post.main.ao = false; lagging = 0; fit(); } }
+  renderer.shadowMap.needsUpdate = !lite || frames++ % 2 === 0; post.comp.render();
+  // Step the picture down on machines that cannot keep up.
+  if (raw < 0.25) { slow += (raw - slow) * 0.06; lagging = slow > 0.0205 ? lagging + raw : 0; if (lagging > 1 && $('#gfx').value === 'auto' && tier < TIERS.length - 1) { quality(tier + 1); lagging = 0; slow = 0.016; } }
 }
+// Times a few real frames at each quality and keeps the best one that leaves room for the rest of the game.
+function measure() {
+  const gl = renderer.getContext(), px = new Uint8Array(4), draw = () => { renderer.shadowMap.needsUpdate = true; post.comp.render(); renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+  for (let n = 0; n < TIERS.length; n++) { quality(n); draw(); const t = performance.now(); draw(); draw(); draw(); if ((performance.now() - t) / 3 < 13) return; }
+}
+function graphics() { const v = $('#gfx').value; if (v === 'auto') measure(); else quality(PICK[v]); slow = 0.016; lagging = 0; }
+{ const el = $('#gfx'); el.value = store.get('gfx', 'auto'); if (!el.value) el.value = 'auto'; el.onchange = () => { store.set('gfx', el.value); graphics(); }; }
 try { await art; } catch (e) { $('#play').textContent = 'Could not load. Please reload'; throw e; } // figures need their models
 world.breakable.prepare(); makeRocks(); dress(); view(0.016, 0);
 // Draw everything once while the menu still says it is loading: a broken house, both guns, the pulse. Otherwise the first broken wall would freeze the game.
@@ -504,5 +520,5 @@ const show = [vm.root, ...rings, ...figs.map(f => f.ghost)], trial = new Match({
 const warm = on => { for (const o of show) o.visible = on; vm.wear(on ? 'anvil' : 'kestrel'); };
 trial.hitWall(first, [0, 1], 100); trial.hitWall(first, [0, 0], 999); for (const e of trial.events) world.breakable[e.type]?.(e); world.breakable.tend(null); warm(true);
 renderer.setRenderTarget(post.main.rt); const ready = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null);
-Promise.allSettled([ready]).then(() => { renderer.shadowMap.needsUpdate = true; post.comp.render(); vm.wear('kestrel'); post.comp.render(); warm(false); world.breakable.restore(); $('#play').disabled = false; $('#play').textContent = 'Play'; requestAnimationFrame(t => { last = t; frame(t); }); });
-if (location.hash === '#test') window.game = { get match() { return match; }, get me() { return me; }, look, keys, info: renderer.info, get ratio() { return ratio; } };
+Promise.allSettled([ready]).then(() => { renderer.shadowMap.needsUpdate = true; post.comp.render(); vm.wear('kestrel'); post.comp.render(); warm(false); world.breakable.restore(); graphics(); $('#play').disabled = false; $('#play').textContent = 'Play'; requestAnimationFrame(t => { last = t; frame(t); }); });
+if (location.hash === '#test') window.game = { get match() { return match; }, get me() { return me; }, look, keys, renderer, post, scene, carve, info: renderer.info, quality, get tier() { return tier; }, get ratio() { return ratio; } };

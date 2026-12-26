@@ -53,6 +53,7 @@ class ScenePass extends Pass { // draws the scene once and does all depth work f
 export function makePost(renderer, scene, camera, lite) {
   const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })), main = new ScenePass(scene, camera, lite);
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.2, 0.55, 1.15);
-  comp.addPass(main); comp.addPass(bloom); comp.addPass(new OutputPass()); comp.addPass(lite ? new FXAAPass() : new SMAAPass());
-  return { comp, main, look: main.look, size(w, h, ratio) { comp.setPixelRatio(ratio); comp.setSize(w, h); if (lite) bloom.setSize(w * ratio / 2, h * ratio / 2); } };
+  const quick = new FXAAPass(), fine = lite ? null : new SMAAPass();
+  comp.addPass(main); comp.addPass(bloom); comp.addPass(new OutputPass()); comp.addPass(quick); if (fine) comp.addPass(fine);
+  return { comp, main, look: main.look, edges(best) { if (fine) fine.enabled = best; quick.enabled = !fine || !best; }, size(w, h, ratio) { comp.setPixelRatio(ratio); comp.setSize(w, h); if (lite) bloom.setSize(w * ratio / 2, h * ratio / 2); } };
 }
