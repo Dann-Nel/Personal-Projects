@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "mcp-for-blender": {
+      "source": {
+        "source": "github",
+        "repo": "ahujasid/mcp-for-blender"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "mcp-for-blender@mcp-for-blender": true
+  }
+}
