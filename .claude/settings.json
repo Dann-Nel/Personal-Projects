@@ -1,0 +1,20 @@
+{
+  "enabledPlugins": {
+    "unreal-engine-skills-for-claude-code@claude-plugins-official": true,
+    "mcp-for-blender@mcp-for-blender": true
+  },
+  "extraKnownMarketplaces": {
+    "claude-plugins-official": {
+      "source": {
+        "source": "github",
+        "repo": "anthropics/claude-plugins-official"
+      }
+    },
+    "mcp-for-blender": {
+      "source": {
+        "source": "github",
+        "repo": "ahujasid/mcp-for-blender"
+      }
+    }
+  }
+}
