@@ -14,9 +14,11 @@ export function rng(seed) {
 
 export const ROLES = {
   kestrel: { name: 'Kestrel', hp: 110, shield: 50, speed: 8.4, fuel: 100, dmg: 14, rate: 11, mag: 45 },
-  anvil: { name: 'Anvil', hp: 210, shield: 80, speed: 6.4, fuel: 45, dmg: 11, rate: 8, mag: 60 },
+  anvil: { name: 'Anvil', hp: 210, shield: 80, speed: 6.4, fuel: 45, dmg: 6.4, rate: 14, mag: 100, breach: 1.6, power: 8 },
   mender: { name: 'Mender', hp: 140, shield: 50, speed: 7.2, fuel: 60, dmg: 12, rate: 8, mag: 40 },
+  cipher: { name: 'Cipher', hp: 100, shield: 60, speed: 7.8, fuel: 80, dmg: 17, rate: 7.5, mag: 32, power: 14 },
 };
+// breach: how hard bullets hit walls. power: seconds between uses of the class ability (Anvil's grenade, Cipher's pulse).
 
 /* ---------- map ---------- */
 // A solid is a box turned by `ry`, optionally with a gable (slopes along local z) or a hip (both axes).
@@ -33,6 +35,53 @@ function solid(o) {
 }
 const topAt = (o, lx, lz) => !o.rh ? o.y0 + o.h
   : o.y0 + o.h + o.rh * max(0, 1 - max(abs(lz) / o.hd, o.hip ? abs(lx) / o.hw : 0));
+
+/* ---------- houses that break ----------
+   A house is one solid until its first wall section goes. From then on it is a set of boxes in its own axes: wall rows,
+   posts and lintels round each hole, floors and the roof. A section is one window bay wide and one storey high.
+   Sides: 0 front (+z), 1 back, 2 the +x end, 3 the -x end. Only sides that face a street can break. */
+export const FLOOR = 3.2, WALL = 0.3, POST = 0.24, HEAD = 2.85, STEP = 0.2, WALL_HP = 160;
+export const SIDES = [0, PI, PI / 2, -PI / 2];
+function makeSides(o) {
+  o.floors = Math.round((o.h - 0.6) / FLOOR); o.base = o.floors * FLOOR; o.parts = null;
+  o.sides = SIDES.map((ry, k) => {
+    const hw = k < 2 ? o.hw : o.hd, hd = k < 2 ? o.hd : o.hw, n = max(1, Math.floor(hw * 2 / 2.75));
+    return { ry, hw, hd, n, step: hw * 2 / n, street: k < 2 || (k === 2 ? o.first : o.last), hp: new Float32Array(n * o.floors).fill(WALL_HP), gone: new Uint8Array(n * o.floors) };
+  });
+}
+const toSide = (k, x, z) => k === 0 ? [x, z] : k === 1 ? [-x, -z] : k === 2 ? [-z, x] : [z, -x];
+const fromSide = (k, x, z) => k === 0 ? [x, z] : k === 1 ? [-x, -z] : k === 2 ? [z, -x] : [-z, x];
+export const local = (s, x, z) => { const dx = x - s.x, dz = z - s.z; return [dx * s.c - dz * s.s, dx * s.s + dz * s.c]; };
+export function onSide(s, k, x, z) { const [a, b] = fromSide(k, x, z); return { x: s.x + a * s.c + b * s.s, z: s.z - a * s.s + b * s.c }; } // a point given along a side, in the world
+function makeParts(o) {
+  const P = [], box = (k, x0, x1, z0, z1, y0, y1, kind) => { const [a, b] = fromSide(k, x0, z0), [c, d] = fromSide(k, x1, z1); P.push({ x0: min(a, c), x1: max(a, c), z0: min(b, d), z1: max(b, d), y0, y1, kind }); };
+  o.sides.forEach((q, k) => {
+    const a = q.hd - WALL, b = q.hd;
+    if (!q.street) return box(k, -q.hw, q.hw, a, b, 0, o.base, 'wall');
+    for (let f = 0; f < o.floors; f++) {
+      const y = f * FLOOR;
+      for (let i = 0, from = 0; i <= q.n; i++) { // whole sections in a row are one box, so nobody snags on the joints
+        const hole = i < q.n && q.gone[i * o.floors + f]; if (i < q.n && !hole) continue;
+        const u = -q.hw + i * q.step, end = hole ? u + POST : u; box(k, -q.hw + from * q.step - (from ? POST : 0), end, a, b, y, y + FLOOR, 'wall'); from = i + 1;
+        if (hole) { box(k, u + POST, u + q.step - POST, a, b, y + HEAD, y + FLOOR, 'head'); if (f) box(k, u + POST, u + q.step - POST, a, b, y - 0.1, y + STEP, 'sill'); }
+      }
+    }
+  });
+  for (let f = 1; f < o.floors; f++) P.push({ x0: WALL - o.hw, x1: o.hw - WALL, z0: WALL - o.hd, z1: o.hd - WALL, y0: f * FLOOR - 0.1, y1: f * FLOOR + STEP, kind: 'floor' });
+  o.roof = o.planes.map(p => p[1] === -1 ? [0, -1, 0, -o.base] : p);
+  return P;
+}
+// Which section holds a point on or in a wall. Returns [side, index] or null.
+export function sectionAt(s, p) {
+  if (!s.sides || p.y >= s.base || p.y < -0.1) return null;
+  const [lx, lz] = local(s, p.x, p.z); let best = null, near = 0.45;
+  s.sides.forEach((q, k) => {
+    const [x, z] = toSide(k, lx, lz), d = min(abs(z - q.hd), abs(z - q.hd + WALL)); if (!q.street || d > near || abs(x) > q.hw + 0.1) return;
+    near = d; best = [k, clamp(Math.floor((x + q.hw) / q.step), 0, q.n - 1) * s.floors + clamp(Math.floor(p.y / FLOOR), 0, s.floors - 1)];
+  });
+  return best;
+}
+export const inside = (s, p) => { if (!s.parts || p.y >= s.base) return false; const [x, z] = local(s, p.x, p.z); return abs(x) < s.hw - WALL && abs(z) < s.hd - WALL; };
 
 export function makeTown(seed = 7) {
   const r = rng(seed), solids = [];
@@ -61,6 +110,7 @@ export function makeTown(seed = 7) {
           ...polar(a, g.d + (r() - 0.5) * 0.8), hw: w / 2, hd: g.hd, h: Math.round(h / 3.2) * 3.2 + 0.6,
           rh: r() < 0.16 ? 0 : 1.8 + r() * 1.1, kind: 'house', tint: (r() * 8) | 0, ring: ri, first: i === 0, last: i === g.n - 1, v: r(),
         });
+        const o = solids[solids.length - 1]; o.id = solids.filter(s => s.sides).length; makeSides(o);
       }
     }
   });
@@ -109,6 +159,20 @@ function flowDir(f, x, z) {
 }
 
 /* ---------- rays ---------- */
+// Clip a ray against a convex set of planes. T0 is where it enters; MISS says it does not touch.
+let T0 = 0, MISS = false;
+const AXES = [[[1, 0, 0], [-1, 0, 0]], [[0, 1, 0], [0, -1, 0]], [[0, 0, 1], [0, 0, -1]]];
+function clip(planes, x, y, z, vx, vy, vz, far) {
+  let t1 = far, pl = null; T0 = 0; MISS = false;
+  for (const p of planes) {
+    const den = p[0] * vx + p[1] * vy + p[2] * vz, num = p[3] - (p[0] * x + p[1] * y + p[2] * z);
+    if (abs(den) < 1e-9) { if (num < 0) { MISS = true; return null; } continue; }
+    const k = num / den;
+    if (den < 0) { if (k > T0) { T0 = k; pl = p; } } else if (k < t1) t1 = k;
+    if (T0 > t1) { MISS = true; return null; }
+  }
+  return pl;
+}
 export function castWorld(solids, o, d, far) {
   let t = far, n = null, hit = null;
   if (d.y < 0 && -o.y / d.y < t) { t = -o.y / d.y; n = { x: 0, y: 1, z: 0 }; hit = 'ground'; }
@@ -123,16 +187,23 @@ export function castWorld(solids, o, d, far) {
     if (s.dead) continue;
     const dx = o.x - s.x, dz = o.z - s.z;
     const lx = dx * s.c - dz * s.s, lz = dx * s.s + dz * s.c, vx = d.x * s.c - d.z * s.s, vz = d.x * s.s + d.z * s.c;
-    let t0 = 0, t1 = t, pl = null;
-    for (const p of s.planes) {
-      const den = p[0] * vx + p[1] * d.y + p[2] * vz, num = p[3] - (p[0] * lx + p[1] * o.y + p[2] * lz);
-      if (abs(den) < 1e-9) { if (num < 0) { t0 = 1; t1 = 0; break; } continue; }
-      const k = num / den;
-      if (den < 0) { if (k > t0) { t0 = k; pl = p; } } else if (k < t1) t1 = k;
-      if (t0 > t1) break;
+    let pl = clip(s.planes, lx, o.y, lz, vx, d.y, vz, t);
+    if (s.parts && !MISS) { // the ray enters a house with holes in it: look at what is left standing
+      pl = clip(s.roof, lx, o.y, lz, vx, d.y, vz, t); let k = pl ? T0 : t;
+      if (!pl || MISS) { pl = null; k = t; }
+      for (const b of s.parts) {
+        let a = 0, z = k, ax = null;
+        for (const [o1, v, lo, hi, ux] of [[lx, vx, b.x0, b.x1, 0], [o.y, d.y, b.y0, b.y1, 1], [lz, vz, b.z0, b.z1, 2]]) {
+          if (abs(v) < 1e-9) { if (o1 < lo || o1 > hi) { z = -1; break; } continue; }
+          let p = (lo - o1) / v, q = (hi - o1) / v; if (p > q) { const w = p; p = q; q = w; }
+          if (p > a) { a = p; ax = ux; } if (q < z) z = q; if (a > z) break;
+        }
+        if (ax !== null && a <= z && a < k) { k = a; pl = AXES[ax][(ax ? ax === 1 ? d.y : vz : vx) > 0 ? 1 : 0]; }
+      }
+      T0 = k; MISS = !pl;
     }
-    if (pl && t0 <= t1 && t0 < t) {
-      t = t0; hit = s;
+    if (pl && !MISS && T0 < t) {
+      t = T0; hit = s;
       const l = hypot(pl[0], pl[1], pl[2]);
       n = { x: (pl[0] * s.c + pl[2] * s.s) / l, y: pl[1] / l, z: (-pl[0] * s.s + pl[2] * s.c) / l };
     }
@@ -229,6 +300,7 @@ function collide(c, was, solids) {
     const top = topAt(s, clamp(lx, -s.hw, s.hw), clamp(lz, -s.hd, s.hd));
     if (p.y >= top - 0.6) { floor = max(floor, top); continue; }
     if (p.y + TALL <= s.y0) continue;
+    if (s.parts) { floor = max(floor, collideHouse(c, s, lx, lz)); continue; }
     const px = ox < oz ? Math.sign(lx) || 1 : 0, pz = px ? 0 : Math.sign(lz) || 1, m = px ? ox : oz;
     const nx = px * s.c + pz * s.s, nz = -px * s.s + pz * s.c;
     p.x += nx * m; p.z += nz * m;
@@ -247,20 +319,58 @@ function collide(c, was, solids) {
   if (p.y <= floor || (was && v.y <= 0 && p.y - floor < 0.5)) { p.y = floor; if (v.y <= 0) { v.y = 0; c.ground = true; } }
 }
 
-/* ---------- match ---------- */
-export const idle = () => ({ f: 0, r: 0, jump: false, hook: false, dash: false, aim: false, fire: false, reload: false, ult: false });
-const NAMES = [['You', 'Bruno', 'Livia'], ['Falco', 'Orso', 'Nina']];
-const KINDS = ['kestrel', 'anvil', 'mender'];
+function collideHouse(c, s, lx, lz) { // returns the height of the floor underfoot
+  const p = c.pos, v = c.vel; let floor = 0;
+  const push = (ax, m) => { // ax: 0 along the house's x, 1 along its z
+    if (ax) lz += m; else lx += m;
+    const g = Math.sign(m), nx = ax ? s.s * g : s.c * g, nz = ax ? s.c * g : -s.s * g, into = v.x * nx + v.z * nz;
+    p.x += nx * abs(m); p.z += nz * abs(m); if (into < 0) { v.x -= nx * into; v.z -= nz * into; }
+    return { x: nx, z: nz };
+  };
+  const out = (x0, x1, z0, z1) => { // the shortest way out of a box grown by the body's radius, or null
+    const a = lx - x0 + RAD, b = x1 + RAD - lx, d = lz - z0 + RAD, e = z1 + RAD - lz; if (a <= 0 || b <= 0 || d <= 0 || e <= 0) return null;
+    const m = min(a, b, d, e); return m === a ? [0, -a] : m === b ? [0, b] : m === d ? [1, -d] : [1, e];
+  };
+  const duck = y => { p.y = min(p.y, y - TALL); v.y = min(v.y, 0); };
+  for (const b of s.parts) {
+    if (p.y + TALL <= b.y0) continue;
+    if (b.kind === 'floor' || b.kind === 'sill') {
+      const r = b.kind === 'sill' ? RAD : WALL; if (lx <= b.x0 - r || lx >= b.x1 + r || lz <= b.z0 - r || lz >= b.z1 + r) continue;
+      if (p.y >= b.y1 - 0.6) floor = max(floor, b.y1); else if (b.kind === 'floor') duck(b.y0);
+      continue;
+    }
+    if (p.y >= b.y1) continue;
+    const m = out(b.x0, b.x1, b.z0, b.z1); if (!m) continue;
+    if (b.kind === 'head' && p.y + TALL - b.y0 < 0.5) { duck(b.y0); continue; }
+    const n = push(...m); if (b.kind === 'wall') c.wall = n;
+  }
+  if (p.y + TALL > s.base) { // the roof: a ceiling from inside, a wall from outside
+    if (abs(lx) < s.hw - 0.1 && abs(lz) < s.hd - 0.1) duck(s.base);
+    else { const m = out(-s.hw, s.hw, -s.hd, s.hd); if (m) c.wall = push(...m); }
+  }
+  return floor;
+}
 
+/* ---------- match ---------- */
+export const idle = () => ({ f: 0, r: 0, jump: false, hook: false, dash: false, aim: false, fire: false, reload: false, ult: false, power: false });
+const NAMES = [{ kestrel: 'Aldo', anvil: 'Bruno', mender: 'Livia', cipher: 'Zeno' }, { kestrel: 'Falco', anvil: 'Orso', mender: 'Nina', cipher: 'Vespa' }];
+export const KINDS = ['kestrel', 'anvil', 'mender', 'cipher'];
+
+const R_POWER = c => c.role.power;
 export class Match {
   // `skill` scales bot aim: 0.6 easy, 1 normal, 1.5 hard. With `human: false` all six are bots.
-  constructor({ human = true, skill = 1, seed = 1 } = {}) {
+  // `kind` is the class you play. Bots fill your crew; each rival crew leaves out one class.
+  constructor({ human = true, skill = 1, seed = 1, kind = 'kestrel' } = {}) {
     this.town = makeTown(); this.solids = this.town.solids;
     this.rand = rng(seed); this.skill = skill; this.time = 0; this.events = [];
     this.node = { owner: -1, lead: -1, take: 0, contested: false };
     this.score = [0, 0]; this.winner = -1; this.grenades = []; this.floods = [];
-    this.chars = [0, 1].flatMap(team => KINDS.map((k, i) => ({
-      id: team * 3 + i, team, kind: k, role: ROLES[k], name: NAMES[team][i], bot: !(human && team === 0 && i === 0),
+    const crew = team => {
+      if (human && !team) return [kind, ...['anvil', 'mender', 'kestrel'].filter(k => k !== kind).slice(0, 2)];
+      const out = (this.rand() * 4) | 0; return KINDS.filter((k, i) => i !== out);
+    };
+    this.chars = [0, 1].flatMap(team => crew(team).map((k, i) => ({
+      id: team * 3 + i, team, kind: k, role: ROLES[k], name: human && !team && !i ? 'You' : NAMES[team][k], bot: !(human && team === 0 && i === 0),
       pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, kills: 0, deaths: 0, dealt: 0, healed: 0, ult: 0, inp: idle(), ai: {},
     })));
     this.me = human ? this.chars[0] : null;
@@ -274,7 +384,7 @@ export class Match {
     Object.assign(c, {
       yaw: atan2(cos(a), sin(a)), pitch: 0, hp: c.role.hp, shield: c.role.shield, fuel: c.role.fuel, ammo: c.role.mag,
       hurtT: 9, reloadT: 0, shotT: 0, dashT: 0, dashCd: 0, hookCd: 0, hook: null, wall: null, ground: true, air: 0,
-      dead: false, respawn: 0, jumpHeld: false, bloom: 0, healT: 0, nadeCd: 5, safe: 2, healing: null,
+      dead: false, respawn: 0, jumpHeld: false, bloom: 0, healT: 0, powerCd: c.bot ? 5 : 0, powerHeld: false, markT: 0, safe: 2, healing: null,
     });
     c.ai = { think: 0, ex: 0, ey: 0, goal: null, goalT: 0, stuck: 0, burst: 0, high: this.rand() < 0.7, foe: null, seen: 0 };
     this.emit('spawn', { c });
@@ -300,13 +410,26 @@ export class Match {
     move(c, i, dt, this.solids);
     if (c.landed) { this.emit('land', { c, v: c.landed }); c.landed = 0; }
     c.hurtT += dt; c.safe = max(0, c.safe - dt); c.shotT = max(0, c.shotT - dt); c.bloom = max(0, c.bloom - dt * 3.2);
+    c.powerCd = max(0, c.powerCd - dt); c.markT = max(0, c.markT - dt);
     if (c.hurtT > 3.5) c.shield = min(R.shield, c.shield + 26 * dt);
     c.ult = min(100, c.ult + 1.1 * dt);
     if (c.reloadT > 0) { if ((c.reloadT -= dt) <= 0) { c.reloadT = 0; c.ammo = R.mag; } }
     else if ((i.reload && c.ammo < R.mag) || c.ammo <= 0) { c.reloadT = 1.5; this.emit('reload', { c }); }
     else if (i.fire && c.shotT <= 0) this.shoot(c);
     if (i.ult && c.ult >= 100) this.flood(c);
+    if (i.power && !c.powerHeld && c.powerCd <= 0 && !c.bot) {
+      if (c.kind === 'anvil') { const d = lookDir(c.yaw, c.pitch); this.lob(c, { x: d.x * 23 + c.vel.x * 0.4, y: d.y * 23 + 4.5, z: d.z * 23 + c.vel.z * 0.4 }, 1.3); }
+      if (c.kind === 'cipher') this.pulse(c);
+    }
+    c.powerHeld = i.power;
     if (c.kind === 'mender') this.heal(c, dt);
+  }
+
+  lob(c, v, t) { c.powerCd = R_POWER(c); c.safe = 0; this.grenades.push({ p: eye(c), v, t, by: c }); this.emit('lob', { c }); }
+  pulse(c) { // rivals nearby show through walls to the whole crew
+    c.powerCd = R_POWER(c); const found = this.chars.filter(e => e.team !== c.team && !e.dead && hypot(e.pos.x - c.pos.x, e.pos.y - c.pos.y, e.pos.z - c.pos.z) < 48);
+    for (const e of found) e.markT = 4.5;
+    this.emit('pulse', { c, found });
   }
 
   shoot(c) {
@@ -327,6 +450,26 @@ export class Match {
     // Bots hit for less so that three of them on you is survivable.
     if (who) this.hurt(who, c.role.dmg * (head ? 1.6 : 1) * (c.bot ? 0.6 : 1), c, head);
     else if (w.hit?.kind === 'stall') this.hitStall(w.hit, c.role.dmg);
+    else if (w.hit?.sides) this.hitWall(w.hit, sectionAt(w.hit, p), c.role.dmg * (c.role.breach || 1) * (c.bot ? 0.35 : 1));
+  }
+  hitWall(s, at, dmg) {
+    if (!at) return; const [k, j] = at, q = s.sides[k]; if (q.gone[j]) return;
+    const was = q.hp[j], i = (j / s.floors) | 0, f = j % s.floors; q.hp[j] -= dmg;
+    const o = { s, k, j, i, f, p: { ...onSide(s, k, -q.hw + (i + 0.5) * q.step, q.hd), y: f * FLOOR + 1.5 }, n: { x: sin(s.ry + q.ry), y: 0, z: cos(s.ry + q.ry) } };
+    if (q.hp[j] > 0) { if (was > WALL_HP * 0.55 && q.hp[j] <= WALL_HP * 0.55) this.emit('crack', o); return; }
+    q.gone[j] = 1; s.parts = makeParts(s); this.emit('breach', o);
+  }
+  // Break walls round a point. `tall` makes it a column that ignores height up to that many metres.
+  batter(p, r, dmg, tall = 0) {
+    for (const s of this.solids) {
+      if (!s.sides || hypot(s.x - p.x, s.z - p.z) > r + hypot(s.hw, s.hd)) continue;
+      s.sides.forEach((q, k) => {
+        if (q.street) for (let i = 0; i < q.n; i++) {
+          const w = onSide(s, k, -q.hw + (i + 0.5) * q.step, q.hd), flat = hypot(w.x - p.x, w.z - p.z); if (flat > r) continue;
+          for (let f = 0; f < s.floors; f++) { const y = f * FLOOR + 1.5, l = tall ? (y < tall ? flat : 99) : hypot(flat, y - p.y); if (l < r) this.hitWall(s, [k, i * s.floors + f], dmg * (1 - l / r)); }
+        }
+      });
+    }
   }
   hitStall(s, dmg) {
     if ((s.hp -= dmg) <= 0 && !s.dead) { s.dead = true; this.emit('smash', { s }); }
@@ -386,7 +529,7 @@ export class Match {
         if (e.dead || e.team === f.by.team || e.pos.y > 22 || hypot(e.pos.x - f.p.x, e.pos.z - f.p.z) > 7.5) continue;
         e.vel.y = 17; e.ground = false; this.hurt(e, 130, f.by);
       }
-      this.blast(f.p, 7.5, 0, f.by, 0);
+      this.blast(f.p, 7.5, 0, f.by, 0); this.batter(f.p, 9, 260, 10);
       return false;
     });
     this.grenades = this.grenades.filter(g => {
@@ -399,7 +542,7 @@ export class Match {
       g.v.y -= 18 * dt;
       if ((g.t -= dt) > 0) return true;
       this.emit('boom', { p: { ...g.p } });
-      this.blast(g.p, 6, 70, g.by, 7);
+      this.blast(g.p, 6, 70, g.by, 7); this.batter(g.p, 7, 270);
       return false;
     });
   }
@@ -441,6 +584,14 @@ export class Match {
     const o = eye(c), dx = e.pos.x - o.x, dy = e.pos.y + 1.2 - o.y, dz = e.pos.z - o.z, l = hypot(dx, dy, dz);
     return l < 65 && castWorld(this.solids, o, { x: dx / l, y: dy / l, z: dz / l }, l).hit === null;
   }
+  wayOut(s, p) {
+    const [lx, lz] = local(s, p.x, p.z), f = clamp(Math.floor((p.y + 0.3) / FLOOR), 0, s.floors - 1); let best = null, bd = 1e9;
+    s.sides.forEach((q, k) => q.gone.forEach((g, j) => {
+      if (!g) return; const [x, z] = toSide(k, lx, lz), u = -q.hw + (((j / s.floors) | 0) + 0.5) * q.step, d = hypot(x - u, q.hd - z) + abs(j % s.floors - f) * 50;
+      if (d < bd) { bd = d; best = onSide(s, k, u, abs(x - u) > 0.5 && z < q.hd - 0.9 ? q.hd - 1.1 : q.hd + 2); } // line up first, then step out
+    }));
+    if (!best) return [0, 0]; const dx = best.x - p.x, dz = best.z - p.z, l = hypot(dx, dz) || 1; return [dx / l, dz / l];
+  }
   think(c, dt) {
     const a = c.ai, i = c.inp, p = c.pos, R = this.rand, dist = hypot(p.x, p.z);
     if ((a.think -= dt) <= 0) {
@@ -461,8 +612,9 @@ export class Match {
     // where to go
     let gx, gz;
     i.jump = false;
-    const fly = c.kind === 'kestrel' && a.high;
-    if (dist > 17 && !(fly && p.y > 7)) {
+    const fly = (c.kind === 'kestrel' || c.kind === 'cipher') && a.high, room = this.solids.find(s => inside(s, p));
+    if (room) [gx, gz] = this.wayOut(room, p); // knocked through a wall: leave by the nearest hole
+    else if (dist > 17 && !(fly && p.y > 7)) {
       if (fly && c.fuel > 60) a.lift = 1.7;
       [gx, gz] = flowDir(this.town.flow, p.x, p.z);
     } else if (dist > 15) { gx = -p.x / dist; gz = -p.z / dist; } else {
@@ -476,7 +628,7 @@ export class Match {
       const dx = a.goal.x - p.x, dz = a.goal.z - p.z, l = hypot(dx, dz);
       gx = l > 0.6 ? dx / l : 0; gz = l > 0.6 ? dz / l : 0;
     }
-    if (a.stuck > 4) { a.lift = 1.2; a.stuck = 0; const t = R() * 2 * PI; a.goal = { x: cos(t) * 5, z: sin(t) * 5 }; }
+    if (a.stuck > 4 && !room) { a.lift = 1.2; a.stuck = 0; const t = R() * 2 * PI; a.goal = { x: cos(t) * 5, z: sin(t) * 5 }; }
     if ((a.lift = (a.lift || 0) - dt) > 0) i.jump = c.ground ? !c.jumpHeld : true;
     // where to look
     const e = a.foe;
@@ -487,14 +639,13 @@ export class Match {
       const lag = 0.0035 * hypot(e.vel.x, e.vel.y, e.vel.z) / this.skill;
       yaw = atan2(-dx, -dz) + a.ex + a.ex * lag * 30; pitch = atan2(dy, l) + a.ey + a.ey * lag * 30;
       want = a.seen > 0.35 / this.skill;
-      if (c.kind === 'anvil' && (c.nadeCd -= dt) <= 0 && l > 7 && l < 34) {
-        c.nadeCd = 8 + R() * 4;
+      if (c.kind === 'anvil' && c.powerCd <= 0 && l > 7 && l < 34) {
         const T = 0.45 + l / 28;
-        this.grenades.push({ p: eye(c), v: { x: dx / T, y: 9 * T + (dy - 1) / T, z: dz / T }, t: T + 0.55, by: c });
-        this.emit('lob', { c });
+        this.lob(c, { x: dx / T, y: 9 * T + (dy - 1) / T, z: dz / T }, T + 0.55); c.powerCd += R() * 4;
       }
       if (c.ult >= 100 && l < 45 && e.pos.y < 8 && R() < dt) i.ult = true;
     } else a.seen = 0;
+    if (c.kind === 'cipher' && c.powerCd <= 0 && dist < 45 && R() < dt * 0.6) this.pulse(c);
     if (c.ult < 100) i.ult = false;
     let dy = ((yaw - c.yaw + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI;
     const turn = 9 * dt;
@@ -502,7 +653,7 @@ export class Match {
     a.burst -= dt;
     if (a.burst < -0.4) a.burst = 0.5 + R() * 0.5;
     i.fire = want && abs(dy) < 0.12 && a.burst > 0;
-    i.dash = !!e && c.kind === 'kestrel' && c.hurtT < 0.3 && R() < dt * 1.5;
+    i.dash = !!e && (c.kind === 'kestrel' || c.kind === 'cipher') && c.hurtT < 0.3 && R() < dt * 1.5;
     i.reload = !e && c.ammo < c.role.mag * 0.5;
     // turn the wanted direction into forward/right keys
     const fx = -sin(c.yaw), fz = -cos(c.yaw);

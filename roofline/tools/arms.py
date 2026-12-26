@@ -152,8 +152,8 @@ def build(src, out, size=2048, samples=8, save=True, lite=False):
     G, J = glove(H); wr = J['wrist'][0]
     wrist(); W = join(finish(), 'wrist'); launcher(); L = join(finish(), 'launcher'); S = grid('sleeve', crumple(steps=200 if lite else 700), 2, 'sleeve')
     print('tris', {o.name: tris(o) for o in (G, W, L, S)}, 'wrist', wr.round(3)); return dict(G=G, J=J, W=W, L=L, S=S, wr=wr)
-def rifle(path): # the finished gun, only as something to hold
-    old = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=path); o = next(x for x in bpy.data.objects if x not in old and x.type == 'MESH'); [c.objects.unlink(o) for c in list(o.users_collection)]; kit.COL.objects.link(o); o.name = 'held rifle'
+def rifle(path, part=''): # a finished gun, only as something to hold
+    old = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=path); o = next(x for x in bpy.data.objects if x not in old and x.type == 'MESH' and x.name.startswith(part)); [bpy.data.objects.remove(x) for x in list(bpy.data.objects) if x not in old and x is not o]; [c.objects.unlink(o) for c in list(o.users_collection)]; kit.COL.objects.link(o); o.name = 'held rifle'
     bm = bmesh.new(); bm.from_mesh(o.data); bm.transform(o.matrix_world); t = BVHTree.FromBMesh(bm); bm.free(); return o, t
 def copy(o, name, P=None, flip=False): # the same painted mesh in a new place
     me = o.data.copy(); me.name = name; q = bpy.data.objects.new(name, me); kit.COL.objects.link(q)
@@ -163,14 +163,17 @@ def along(at, d, up, mirror=False): # a sleeve's place: z runs from elbow to wri
     z = -unit(d); y = np.asarray(up, float) * -1; y = unit(y - z * y.dot(z)); x = np.cross(y, z) * (-1 if mirror else 1); return Matrix([[*r, p] for r, p in zip(np.stack([x, y, z], 1), at)] + [[0, 0, 0, 1]])
 HOLDS = dict(
     right=dict(palm=(.0395, -.112, -.098), fingers=(-.06, 1, -.2), normal=(-1, .05, .1), mirror=True, start=[[6, 4, 4], [8, 14, 10], [4, 4, 4], [4, 4, 4], [4, 4, 4]], stop=[[60, 60, 55], [14, 40, 26], [92, 100, 70], [92, 100, 70], [92, 100, 70]], use=(0, 1, 2, 3, 4), spread=(0, 0, 0, 0, 0), elbow=(.115, -.40, -.215), up=(.75, .1, .65)),
-    support=dict(palm=(-.012, .39, -.046), fingers=(.86, .5, -.02), normal=(.08, 0, 1), mirror=False, start=[[0, 0, 0], [2, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2]], stop=[[50, 45, 40], [92, 95, 65], [92, 95, 65], [92, 95, 65], [92, 95, 65]], use=(0, 1, 2, 3, 4), spread=(0, 0, 0, 0, 0), elbow=(-.30, -.47, -.24), up=(-.45, .2, .85)))
-def place(B, gun, bvh):
+    support=dict(palm=(-.012, .39, -.046), fingers=(.86, .5, -.02), normal=(.08, 0, 1), mirror=False, start=[[0, 0, 0], [2, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2]], stop=[[50, 45, 40], [92, 95, 65], [92, 95, 65], [92, 95, 65], [92, 95, 65]], use=(0, 1, 2, 3, 4), spread=(0, 0, 0, 0, 0), elbow=(-.30, -.47, -.24), up=(-.45, .2, .85)),
+    # Anvil's minigun: the rear grip, and the bar on top from above
+    bigright=dict(palm=(.037, -.074, -.112), fingers=(-.06, 1, -.25), normal=(-1, .05, .1), mirror=True, start=[[6, 4, 4], [8, 14, 10], [4, 4, 4], [4, 4, 4], [4, 4, 4]], stop=[[60, 60, 55], [16, 44, 28], [92, 100, 70], [92, 100, 70], [92, 100, 70]], use=(0, 1, 2, 3, 4), spread=(0, 0, 0, 0, 0), elbow=(.115, -.40, -.215), up=(.75, .1, .65)),
+    bigsupport=dict(palm=(-.022, .19, .13), fingers=(.86, .5, -.12), normal=(.12, 0, -1), mirror=False, start=[[0, 0, 0], [2, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2]], stop=[[40, 40, 30], [70, 80, 50], [70, 80, 50], [70, 80, 50], [70, 80, 50]], use=(0, 1, 2, 3, 4), spread=(0, 0, 0, 0, 0), elbow=(-.33, -.36, .02), up=(-.3, .1, .95)))
+def place(B, gun, bvh, big):
     J, out = B['J'], {}; rel = [[8, 6, 4], [9, 12, 8], [7, 10, 8], [9, 12, 9], [13, 14, 10]]; G = B['G']
     out['hand_open'] = copy(G, 'hand_open', pose(G, bend(J, rel, (0, 3, 0, -3, -7)), np.eye(4)))
     for k, h in HOLDS.items():
-        T = frame(h['palm'], h['fingers'], h['normal'], h['mirror']); a = close(J, bvh, T, h['start'], h['stop'], h['use'], spread=h['spread']); print(k, a); out['hand_' + k] = copy(G, 'hand_' + k, pose(G, bend(J, a, h['spread']), T), h['mirror'])
+        T = frame(h['palm'], h['fingers'], h['normal'], h['mirror']); a = close(J, big if k.startswith('big') else bvh, T, h['start'], h['stop'], h['use'], spread=h['spread']); print(k, a); out['hand_' + k] = copy(G, 'hand_' + k, pose(G, bend(J, a, h['spread']), T), h['mirror'])
         w = (T @ np.r_[B['wr'], 1])[:3]; A = along(w, h['elbow'], h['up'], h['mirror'])
-        for n, o in (('wrist', B['W']), ('sleeve', B['S'])) + ((('launcher', B['L']),) if k == 'support' else ()): q = bpy.data.objects.new(f'{n}_{k}', o.data); kit.COL.objects.link(q); q.matrix_world = A; out[q.name] = q
+        for n, o in (('wrist', B['W']), ('sleeve', B['S'])) + ((('launcher', B['L']),) if k.endswith('support') else ()): q = bpy.data.objects.new(f'{n}_{k}', o.data); kit.COL.objects.link(q); q.matrix_world = A; out[q.name] = q
     return out
 def whole(src, out, size=2048, samples=8):
     B = build(src, None); o = [B[k] for k in 'GWLS']
@@ -180,7 +183,12 @@ def whole(src, out, size=2048, samples=8):
     for k, r in (('S', .6), ('L', .7)): pick(B[k]); m = B[k].modifiers.new('d', 'DECIMATE'); m.ratio = r; bpy.ops.object.modifier_apply(modifier='d') # the baked picture keeps the detail
     for v in B['S'].data.vertices: # thinning shrinks the sleeve a little, so its end is widened to clear the cuff
         r = max(1e-6, (v.co.x ** 2 + v.co.y ** 2) ** .5); k = max(0, min(1, (v.co.z + .1) / .04)); v.co.x *= max(1 + .002 / r, k * .0465 / r) if k > .4 else 1 + .002 / r; v.co.y *= max(1 + .002 / r, k * .0465 / r) if k > .4 else 1 + .002 / r
-    bpy.context.view_layer.update(); g, bvh = rifle(out + '/rifle.glb'); O = place(B, g, bvh)
+    bpy.context.view_layer.update(); g, bvh = rifle(out + '/rifle.glb'); m, big = rifle(out + '/gear.glb', 'mini_body'); O = place(B, g, bvh, big); bpy.data.objects.remove(m)
     for k, n in (('W', 'wrist_open'), ('S', 'sleeve_open'), ('L', 'launcher_open')): O[n] = B[k]; B[k].name = n
     bpy.data.objects.remove(B['G']); bpy.data.objects.remove(g); export(list(O.values()), out + '/arms.glb'); print('arms', {n: tris(x) for n, x in O.items()}, flush=True)
-if __name__ == '__main__' and '--' in sys.argv: A = sys.argv[sys.argv.index('--') + 1:]; kit.scene(); whole(*A[:2])
+def look_big(src, out, path): # a check picture of the hands on the minigun, unpainted
+    B = build(src, None, lite=True); g, bvh = rifle(out + '/rifle.glb'); m, big = rifle(out + '/gear.glb', 'mini_body'); O = place(B, g, bvh, big)
+    for o in kit.COL.objects: o.hide_render = o is not m and 'big' not in o.name
+    stage((0, .08, .02), (-.35, -.62, .5), lens=40, res=(1000, 800), samples=16, path=path)
+if __name__ == '__main__' and len(sys.argv) - sys.argv.index('--') > 3: A = sys.argv[sys.argv.index('--') + 1:]; kit.scene(); look_big(*A[:3])
+elif __name__ == '__main__' and '--' in sys.argv: A = sys.argv[sys.argv.index('--') + 1:]; kit.scene(); whole(*A[:2])

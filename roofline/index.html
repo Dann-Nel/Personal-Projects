@@ -21,6 +21,8 @@
   <symbol id="i-pause" viewBox="384 0 48 48"><path d="M401 10V38M415 10V38" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/></symbol>
   <symbol id="i-gun" viewBox="448 0 160 52"><path d="M451 20H459L462 17H486V14H492V9H542V14H570L574 17H586V15H603V21H586V20H576L572 24H540L536 28H524L528 45L517 47L511 29H503L497 43H487L491 26H479L475 32H451V20Z" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
 <path opacity="0.6" d="M500 9V4H516V9M504 4V9M494 14H540M498 19H532M544 17H568M548 14V20M554 14V20M560 14V20M462 17V30M468 17V30M514 29L519 44M536 14V28M590 15V21M596 15V21" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/></symbol>
+  <symbol id="i-nade" viewBox="0 0 48 48"><path d="M24 18C32 18 37 23 37 31S32 44 24 44 11 39 11 31 16 18 24 18ZM19 18V11H29V18M29 13H36L40 20M19 11L14 7M12 31H36" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 48 48"><path d="M24 21A3 3 0 1 0 24 27 3 3 0 1 0 24 21M15 33A13 13 0 0 1 15 15M33 15A13 13 0 0 1 33 33M9 39A21 21 0 0 1 9 9M39 9A21 21 0 0 1 39 39" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/></symbol>
 </defs></svg>
 <canvas id="view" aria-label="Game view"></canvas>
 
@@ -39,6 +41,7 @@
     <div id="pace"><b id="kph">0</b> km/h</div>
     <div data-k="hook"><i></i><svg><use href="#i-hook"/></svg><kbd>E</kbd><span>Line</span></div>
     <div data-k="dash"><i></i><svg><use href="#i-dash"/></svg><kbd>Shift</kbd><span>Dash</span></div>
+    <div data-k="power"><i></i><svg><use href="#i-nade"/></svg><kbd>Q</kbd><span>Grenade</span></div>
     <div data-k="fuel"><i></i><svg><use href="#i-jump"/></svg><kbd>Space</kbd><span>Jets</span></div>
     <div data-k="ult"><i></i><svg><use href="#i-ult"/></svg><kbd>X</kbd><span>Flood</span></div>
     <div id="ammo"><svg><use href="#i-gun"/></svg><p><b></b><span></span></p><i><u></u></i></div>
@@ -53,6 +56,7 @@
   <button data-t="hook" aria-label="Grapple line"><svg><use href="#i-hook"/></svg></button>
   <button data-t="dash" aria-label="Dash"><svg><use href="#i-dash"/></svg></button>
   <button data-t="ult" aria-label="Flood"><svg><use href="#i-ult"/></svg></button>
+  <button data-t="power" aria-label="Class ability"><svg><use href="#i-nade"/></svg></button>
   <button data-t="aim" aria-label="Aim"><svg><use href="#i-aim"/></svg></button>
   <button data-t="pause" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
 </div>
@@ -61,6 +65,13 @@
   <h1>Roofline</h1>
   <p id="lead">Three against three over an old town behind a dam. Fly the rooftops, drop into the plaza and hold the Cistern. First crew to 100 wins.</p>
   <div id="scores"></div>
+  <fieldset id="who"><legend>Play as</legend>
+    <label><input type="radio" name="who" value="kestrel" checked><span><img src="assets/characters/kestrel-face.jpg" alt="">Kestrel</span></label>
+    <label><input type="radio" name="who" value="anvil"><span><img src="assets/characters/anvil-face.jpg" alt="">Anvil</span></label>
+    <label><input type="radio" name="who" value="mender"><span><img src="assets/characters/mender-face.jpg" alt="">Mender</span></label>
+    <label><input type="radio" name="who" value="cipher"><span><img src="assets/characters/cipher-face.jpg" alt="">Cipher</span></label>
+    <p id="bio" aria-live="polite"></p>
+  </fieldset>
   <fieldset id="skill"><legend>Rival crew</legend>
     <label><input type="radio" name="skill" id="sk-e" value="0.55"><span>Easy</span></label>
     <label><input type="radio" name="skill" id="sk-n" value="1" checked><span>Normal</span></label>
@@ -74,6 +85,7 @@
     <div><dt>W A S D</dt><dd>Move</dd></div><div><dt>Mouse</dt><dd>Look, left fires, right aims</dd></div>
     <div><dt>Space</dt><dd>Jump, hold in the air for jets</dd></div><div><dt>E, hold</dt><dd>Grapple a wall or a rival</dd></div>
     <div><dt>Shift</dt><dd>Air dash</dd></div><div><dt>X</dt><dd>Flood the spot you aim at</dd></div>
+    <div><dt>Q</dt><dd>Anvil’s grenade or Cipher’s pulse</dd></div>
     <div><dt>R</dt><dd>Reload</dd></div><div><dt>Tab</dt><dd>Scores</dd></div>
   </dl>
   <dl id="taps">

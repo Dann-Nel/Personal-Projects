@@ -62,6 +62,7 @@ h1{font:800 clamp(52px,8vw,84px)/.86 var(--disp);margin:auto 0 0;letter-spacing:
 #menu p{margin:0;max-width:34ch;color:#d4dfe1}
 fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}legend{padding:0 0 6px;color:#a9babd;font-size:15px}
 fieldset input{position:absolute;opacity:0}fieldset span{display:block;padding:9px 18px;min-height:44px;background:#223036;font:700 19px/26px var(--disp);cursor:pointer}
+#who{display:grid;grid-template-columns:repeat(4,1fr)}#who span{padding:0 0 5px;font-size:17px;line-height:22px;text-align:center}#who img{display:block;width:100%;aspect-ratio:1;object-fit:cover;margin-bottom:5px;filter:saturate(.7) brightness(.8)}#who input:checked+span img{filter:none}#menu #bio{grid-column:1/-1;max-width:none;min-height:4.35em;font-size:15px}
 fieldset input:checked+span{background:#fff;color:var(--ink)}fieldset input:focus-visible+span{outline:3px solid var(--sun)}
 #menu button{border:0;min-height:60px;font:800 28px var(--disp);background:var(--us);color:#04201d;cursor:pointer;width:100%}
 #menu button:hover{background:#3be0d2}#menu button:disabled{background:#223036;color:#a9babd;cursor:wait}
@@ -83,6 +84,7 @@ dl{margin:0 0 auto;display:grid;gap:3px;font-size:15px}dl div{display:grid;grid-
 #touch [data-t=fire]{width:84px;height:84px;right:96px;bottom:58px;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.5)}#touch [data-t=fire] svg{width:38px;height:38px}
 #touch [data-t=jump]{width:70px;height:70px;right:14px;bottom:24px}#touch [data-t=hook]{right:18px;bottom:106px}
 #touch [data-t=dash]{right:192px;bottom:30px}#touch [data-t=ult]{right:92px;bottom:154px}#touch [data-t=aim]{right:18px;bottom:176px}
+#touch [data-t=power]{right:162px;bottom:148px}
 #touch [data-t=pause]{width:44px;height:44px;right:14px;top:12px}
 #touch button.on{background:rgba(255,255,255,.34);border-color:#fff}#touch button.cool{opacity:.4}#touch button.ready{color:var(--sun);border-color:var(--sun);box-shadow:0 0 16px rgba(255,210,63,.4)}
 .touch #kit{right:auto;left:calc(50% + 82px);transform:translateX(-50%) scale(.68);bottom:8px;transform-origin:bottom}.touch #kit>div[data-k]{display:none}.touch #pace{bottom:66px}

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { rng, DAM_R, DAM_H, PLAZA_R, NODE_R } from './sim.js';
+import { rng, DAM_R, DAM_H, PLAZA_R, NODE_R, FLOOR, WALL, STEP, onSide, local } from './sim.js';
 import { SUN, FALLS, bake, relief, weather, crew } from './materials.js';
 import { makeBody } from './people.js';
 
@@ -90,12 +90,18 @@ export function buildWorld(scene, renderer, town, lite) {
     iron: weather(renderer, std({ roughness: 0.5, metalness: 0.8 }), { moss: 0 }),
   };
   mats.decal = weather(renderer, std({ map: art.decals, transparent: true, depthWrite: false, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3 }), { moss: 0.3 });
-  const batch = { plaster: [], stone: [], tiles: [], plain: [], planks: [], iron: [], decal: [] };
-  const put = (m, g, color, mat4, shade) => { paint(g, color, shade); if (mat4) g.applyMatrix4(mat4); batch[m].push(flat(g)); };
+  const batch = { plaster: [], stone: [], tiles: [], plain: [], planks: [], iron: [], decal: [] }, filled = {}, meshes = {};
+  // Everything fixed to a wall section is listed under its key, so it can vanish when the section breaks: runs of merged vertices, and single instances.
+  const bits = new Map(), key = (o, k, j) => `${o.id}/${k}/${j}`, of = c => { let b = bits.get(c); if (!b) bits.set(c, b = { runs: [], inst: [] }); return b; };
+  const put = (m, g, color, mat4, shade, cell) => {
+    paint(g, color, shade); if (mat4) g.applyMatrix4(mat4); const q = flat(g), n = q.attributes.position.count, at0 = filled[m] || 0; batch[m].push(q); filled[m] = at0 + n;
+    if (cell) of(cell).runs.push([m, at0, n]); if (g.cells) for (const [c, a, b] of g.cells) of(c).runs.push([m, at0 + a, b]);
+  };
   const add = (g, m, cast = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; scene.add(o); return o; };
-  const inst = (g, m, list, cast = true) => { // list of [matrix, colour?]
+  const inst = (g, m, list, cast = true) => { // list of [matrix, colour?, wall section?]
     const o = new THREE.InstancedMesh(g, m, list.length);
     list.forEach(([x, c], i) => { o.setMatrixAt(i, x); if (c !== undefined) o.setColorAt(i, col.set(c)); });
+    list.forEach(([x, , c], i) => { if (c) of(c).inst.push([o, i, x]); });
     o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false; scene.add(o); return o;
   };
 
@@ -103,28 +109,30 @@ export function buildWorld(scene, renderer, town, lite) {
   const TINT = [0xe3b880, 0xc98a6c, 0xecd2b0, 0xf2e8d4, 0xd6a672, 0xdcb3a2, 0xe9d5a4, 0xb9745c];
   const SHUT = [0x3f6f5c, 0x4c7f95, 0x6b4a38, 0x8a9f7a, 0x96503f, 0x3d5d78];
   const frames = [], glass = [], shutters = [], boxes = [], doors = [], leaves = [], chims = [], eaves = [], rafters = [], barrels = [], pots = [], lamps = [];
-  const leaf = (m, x, y, z, s, c) => leaves.push([m.clone().multiply(new M4().compose(new V3(x, y, z),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(R() * 6, R() * 6, R() * 6)), new V3(s, s, s))), c]);
+  const leaf = (m, x, y, z, s, c, cell) => leaves.push([m.clone().multiply(new M4().compose(new V3(x, y, z),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(R() * 6, R() * 6, R() * 6)), new V3(s, s, s))), c, cell]);
   const wallAO = h => (x, y) => { const t = y / h + 0.5; return t < 0.02 ? 0.7 : t > 0.98 ? 0.85 : 1; };
   const signs = [], SIGNS = ['sign-pane', 'sign-caffe', 'sign-vino', 'sign-pesce']; let murals = 0;
   const DEEP = 0.24; // how far windows and doors sit back in the wall
   // One side of a house as loose rectangles, with real openings cut in it.
-  function wallSide(hw, hd, h, holes, n, floors) {
-    const P = [], N = [], U = [], du = R() * 4;
+  // `cell(i, f)` names each section; the vertices it owns are noted on the geometry.
+  function wallSide(hw, hd, h, holes, n, floors, cell) {
+    const P = [], N = [], U = [], du = R() * 4, cells = []; let from = 0; const own = (i, f) => { const n = P.length / 3; if (cell) cells.push([cell(i, f), from, n - from]); from = n; };
     const quad = (a, b, c, d, nx, ny, nz) => { for (const [x, y, z] of [a, b, c, a, c, d]) { P.push(x, y, z); N.push(nx, ny, nz); U.push((x + z * abs(nx) + du) / 4, (y + z * abs(ny)) / 4); } };
     const face = (x0, x1, y0, y1) => x1 - x0 > 1e-3 && y1 - y0 > 1e-3 && quad([x0, y0, hd], [x1, y0, hd], [x1, y1, hd], [x0, y1, hd], 0, 0, 1);
     if (!holes) face(-hw, hw, 0, h);
     else for (let i = 0; i < n; i++) for (let f = 0; f < floors; f++) {
-      const u0 = -hw + hw * 2 / n * i, u1 = u0 + hw * 2 / n, v0 = f * 3.2, v1 = f === floors - 1 ? h : v0 + 3.2, o = holes[i * floors + f];
-      if (!o) { face(u0, u1, v0, v1); continue; }
+      const u0 = -hw + hw * 2 / n * i, u1 = u0 + hw * 2 / n, v0 = f * FLOOR, v1 = v0 + FLOOR, o = holes[i * floors + f];
+      if (f === floors - 1) { face(u0, u1, v1, h); from = P.length / 3; } // the strip under the eaves always stays
+      if (!o) { face(u0, u1, v0, v1); own(i, f); continue; }
       const [a, b, c, d] = o, z = hd - DEEP;
       face(u0, a, v0, v1); face(b, u1, v0, v1); face(a, b, v0, c); face(a, b, d, v1);
       quad([a, c, hd], [a, d, hd], [a, d, z], [a, c, z], 1, 0, 0); quad([b, c, z], [b, d, z], [b, d, hd], [b, c, hd], -1, 0, 0);
-      quad([a, d, hd], [b, d, hd], [b, d, z], [a, d, z], 0, -1, 0); quad([a, c, z], [b, c, z], [b, c, hd], [a, c, hd], 0, 1, 0);
+      quad([a, d, hd], [b, d, hd], [b, d, z], [a, d, z], 0, -1, 0); quad([a, c, z], [b, c, z], [b, c, hd], [a, c, hd], 0, 1, 0); own(i, f);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-    return g;
+    g.cells = cells; return g;
   }
   const CLAY = [0xb98a6c, 0xa97658, 0xc49a78, 0x9b6b52, 0xb5916f];
   const roofSlab = (o, side, M) => {
@@ -138,10 +146,11 @@ export function buildWorld(scene, renderer, town, lite) {
     if (!side) for (let x = -o.hw; x < o.hw + 0.1; x += 0.37) eaves.push([M.clone().multiply(at(x, o.h + o.rh + 0.03, 0)).multiply(new M4().makeRotationZ(PI / 2 + 0.06)).multiply(new M4().makeRotationY(PI / 2)).multiply(new M4().makeScale(1.55, 1, 1.4)), CLAY[floor(R() * 5)]]);
   };
 
+  const houses = [];
   for (const o of town.solids) {
     const M = at(o.x, 0, o.z, o.ry);
     if (o.kind === 'house') {
-      const tint = TINT[o.tint], floors = Math.round((o.h - 0.6) / 3.2);
+      const tint = TINT[o.tint], floors = o.floors; houses.push({ o, M, tint, openings: [], room: null });
       const ends = [o.first && PI / 2, o.last && -PI / 2].filter(x => x !== false);
       put('plain', boxG(o.hw * 2 + 0.16, 0.16, o.hd * 2 + 0.16), 0xe2d3b4, M.clone().multiply(at(0, 3.32, 0)));
       put('plain', boxG(o.hw * 2 + 0.24, 0.16, o.hd * 2 + 0.24), 0xe8dabc, M.clone().multiply(at(0, o.h - 0.32, 0)));
@@ -159,33 +168,37 @@ export function buildWorld(scene, renderer, town, lite) {
       }
       chims.push([M.clone().multiply(at((R() - 0.5) * o.hw, o.h + o.rh * 0.6 + 0.55, o.hd * 0.45))]);
       const sc = SHUT[floor(o.v * 6)];
-      for (const [hw, hd, ry] of [[o.hw, o.hd, 0], [o.hw, o.hd, PI], [o.hd, o.hw, PI / 2], [o.hd, o.hw, -PI / 2]]) {
+      for (const [side, { hw, hd, ry }] of o.sides.entries()) {
         const F = M.clone().multiply(new M4().makeRotationY(ry)), shade = (x, y) => y < 0.05 ? 0.75 : y > o.h - 0.4 ? 0.85 : 1;
         if (abs(ry) === PI / 2 && !ends.includes(ry)) { put('plaster', wallSide(hw, hd, o.h), tint, F, shade); continue; }
         const n = max(1, floor(hw * 2 / 2.75)), step = hw * 2 / n, ivy = R() < 0.24, holes = [], mural = abs(ry) === PI / 2 && o.v < 0.55;
-        if (mural) put('decal', decal(murals++ % 2 ? 'mural-wave' : 'mural-kestrel', 8.6), 0xffffff, F.clone().multiply(at(0, 5.9, hd + 0.02)));
+        const cell = (i, f) => key(o, side, i * floors + f), cellAt = (x, y) => cell(min(n - 1, max(0, floor((x + hw) / step))), min(floors - 1, max(0, floor(y / FLOOR)))); houses[o.id].openings[side] = holes;
+        if (mural) { // painted in pieces, one per section
+          const name = murals++ % 2 ? 'mural-wave' : 'mural-kestrel', w = 4.3, y0 = 5.9 - 2.15, y1 = 5.9 + 2.15;
+          for (let i = 0; i < n; i++) for (let f = 0; f < floors; f++) { const a = max(-w, -hw + i * step), b = min(w, -hw + (i + 1) * step), c = max(y0, f * FLOOR), d = min(y1, (f + 1) * FLOOR); if (b - a > 0.01 && d - c > 0.01) put('decal', decal(name, 8.6, [(a + w) / 8.6, (b + w) / 8.6, (c - y0) / 4.3, (d - y0) / 4.3]), 0xffffff, F.clone().multiply(at(0, 5.9, hd + 0.02)), undefined, cell(i, f)); }
+        }
         for (let i = 0; i < n; i++) {
           if (mural) { for (let f = 0; f < floors; f++) holes[i * floors + f] = null; continue; }
           const x = -hw + step * (i + 0.5), win = y => [x - 0.56, x + 0.56, y - 0.92, y + 0.92];
           if ((i + floor(o.v * 9)) % 2) {
-            holes[i * floors] = [x - 0.7, x + 0.7, 0, 2.5]; doors.push([F.clone().multiply(at(x, 0, hd)), SHUT[floor(R() * 6)]]);
-            if (R() < 0.5) lamps.push([F.clone().multiply(at(x + 1.12, 2.7, hd))]);
-            if (o.ring < 2 && R() < 0.75) { const m = F.clone().multiply(at(x - 1.12, 3.05, hd + 0.62, PI / 2)); signs.push([m]); for (const q of [0, PI]) put('decal', decal(SIGNS[signs.length % 4], 0.92), 0xffffff, m.clone().multiply(new M4().makeRotationY(q)).multiply(at(0, 0, 0.032))); }
-            const side = R() < 0.5 ? -1.25 : 1.25;
-            if (R() < 0.3) barrels.push([F.clone().multiply(at(x + side, 0, hd + 0.42, R() * 6))]);
-            else if (R() < 0.5) { const m = F.clone().multiply(at(x + side, 0, hd + 0.38)); pots.push([m]); for (let k = 0; k < 16; k++) leaf(m, (R() - 0.5) * 0.5, 0.62 + R() * 0.55, (R() - 0.5) * 0.5, 0.36, [0x4d7a35, 0x6b8f45, 0x3f6b2c, 0xd9547a][k % 4]); }
-          } else { holes[i * floors] = win(2); const m = F.clone().multiply(at(x, 2, hd)); frames.push([m]); glass.push([m]); }
+            holes[i * floors] = [x - 0.7, x + 0.7, 0, 2.5]; const C = cell(i, 0); doors.push([F.clone().multiply(at(x, 0, hd)), SHUT[floor(R() * 6)], C]);
+            if (R() < 0.5) lamps.push([F.clone().multiply(at(x + 1.12, 2.7, hd)), undefined, C]);
+            if (o.ring < 2 && R() < 0.75) { const m = F.clone().multiply(at(x - 1.12, 3.05, hd + 0.62, PI / 2)); signs.push([m, undefined, C]); for (const q of [0, PI]) put('decal', decal(SIGNS[signs.length % 4], 0.92), 0xffffff, m.clone().multiply(new M4().makeRotationY(q)).multiply(at(0, 0, 0.032)), undefined, C); }
+            const beside = R() < 0.5 ? -1.25 : 1.25;
+            if (R() < 0.3) barrels.push([F.clone().multiply(at(x + beside, 0, hd + 0.42, R() * 6)), undefined, C]);
+            else if (R() < 0.5) { const m = F.clone().multiply(at(x + beside, 0, hd + 0.38)); pots.push([m, undefined, C]); for (let k = 0; k < 16; k++) leaf(m, (R() - 0.5) * 0.5, 0.62 + R() * 0.55, (R() - 0.5) * 0.5, 0.36, [0x4d7a35, 0x6b8f45, 0x3f6b2c, 0xd9547a][k % 4], C); }
+          } else { holes[i * floors] = win(2); const m = [F.clone().multiply(at(x, 2, hd)), undefined, cell(i, 0)]; frames.push(m); glass.push(m); }
           for (let f = 1; f < floors; f++) {
             if (R() < 0.07) continue;
-            const y = f * 3.2 + 2.05, m = F.clone().multiply(at(x, y, hd));
-            holes[i * floors + f] = win(y); frames.push([m]); glass.push([m]);
-            if (R() < 0.86) shutters.push([m, sc]);
-            if (R() < 0.3) { boxes.push([m]); for (let k = 0; k < 12; k++) leaf(m, (R() - 0.5) * 1.3, -0.7 + R() * 0.36, 0.25 + R() * 0.24, 0.24, k % 3 ? (o.v < 0.5 ? 0xd23a2e : 0xe06a9c) : 0x4d7a35); }
+            const y = f * 3.2 + 2.05, m = F.clone().multiply(at(x, y, hd)), C = cell(i, f);
+            holes[i * floors + f] = win(y); frames.push([m, undefined, C]); glass.push([m, undefined, C]);
+            if (R() < 0.86) shutters.push([m, sc, C]);
+            if (R() < 0.3) { boxes.push([m, undefined, C]); for (let k = 0; k < 12; k++) leaf(m, (R() - 0.5) * 1.3, -0.7 + R() * 0.36, 0.25 + R() * 0.24, 0.24, k % 3 ? (o.v < 0.5 ? 0xd23a2e : 0xe06a9c) : 0x4d7a35, C); }
           }
         }
-        put('plaster', wallSide(hw, hd, o.h, holes, n, floors), tint, F, shade);
+        put('plaster', wallSide(hw, hd, o.h, holes, n, floors, cell), tint, F, shade);
         // plinth, cut around the doors
-        for (let i = 0; i < n; i++) { const x = -hw + step * (i + 0.5), door = holes[i * floors]?.[2] === 0; for (const [a, b] of door ? [[x - step / 2, x - 0.86], [x + 0.86, x + step / 2]] : [[x - step / 2, x + step / 2]]) put('stone', meterUV(boxG(b - a, 0.8, 0.12), 4), 0xe4d8c4, F.clone().multiply(at((a + b) / 2, 0.4, hd + 0.02))); }
+        for (let i = 0; i < n; i++) { const x = -hw + step * (i + 0.5), door = holes[i * floors]?.[2] === 0; for (const [a, b] of door ? [[x - step / 2, x - 0.86], [x + 0.86, x + step / 2]] : [[x - step / 2, x + step / 2]]) put('stone', meterUV(boxG(b - a, 0.8, 0.12), 4), 0xe4d8c4, F.clone().multiply(at((a + b) / 2, 0.4, hd + 0.02)), undefined, cell(i, 0)); }
         if (abs(ry) === PI / 2) for (const c of [-1, 1]) for (let y = 0.8, k = 0; y < o.h - 0.8; y += 0.46, k++) { // corner stones
           const w = k % 2 ? 0.62 : 0.38, d = k % 2 ? 0.38 : 0.62;
           put('stone', meterUV(boxG(w, 0.43, d).translate(c * (hw + 0.045 - w / 2), y + 0.23, hd + 0.045 - d / 2), 4), [0xeadfca, 0xdccfb6, 0xf3ead8][k % 3], F);
@@ -194,14 +207,15 @@ export function buildWorld(scene, renderer, town, lite) {
           const sx = R() < 0.5 ? -1 : 1, pink = R() < 0.65;
           for (let k = 0; k < (lite ? 110 : 300); k++) {
             const y = R() ** 0.8 * min(o.h, 11), w = 0.5 + 1.7 * sin(y * 0.55 + 1) ** 2;
-            leaf(F, sx * (hw - 0.3) - sx * R() * w, y, hd + 0.05 + R() * 0.3, lite ? 0.62 : 0.42, pink && R() < 0.7 ? [0xb0246a, 0xc93a80, 0x8f1f5c][k % 3] : [0x3f6b2c, 0x587f35][k % 2]);
+            const x = sx * (hw - 0.3) - sx * R() * w;
+            leaf(F, x, y, hd + 0.05 + R() * 0.3, lite ? 0.62 : 0.42, pink && R() < 0.7 ? [0xb0246a, 0xc93a80, 0x8f1f5c][k % 3] : [0x3f6b2c, 0x587f35][k % 2], cellAt(x, y));
           }
         }
         if (o.ring === 0 && ry === PI) { // awnings over the plaza
           const c = [0xb8473a, 0x3a7f6e, 0xcb9a3c][o.tint % 3], w = hw * 1.5;
           for (let s = 0; s < 10; s++) {
-            const m = F.clone().multiply(at(-w / 2 + w / 10 * (s + 0.5), 3.05, hd + 0.75)).multiply(new M4().makeRotationX(0.38)), k = s % 2 ? 0xefe4cc : c;
-            put('plain', boxG(w / 10, 0.04, 1.7), k, m); put('plain', boxG(w / 10 * 0.96, 0.24, 0.03), k, m.clone().multiply(at(0, -0.12, 0.85)));
+            const m = F.clone().multiply(at(-w / 2 + w / 10 * (s + 0.5), 3.05, hd + 0.75)).multiply(new M4().makeRotationX(0.38)), k = s % 2 ? 0xefe4cc : c, C = cellAt(-w / 2 + w / 10 * (s + 0.5), 0);
+            put('plain', boxG(w / 10, 0.04, 1.7), k, m, undefined, C); put('plain', boxG(w / 10 * 0.96, 0.24, 0.03), k, m.clone().multiply(at(0, -0.12, 0.85)), undefined, C);
           }
         }
       }
@@ -253,13 +267,13 @@ export function buildWorld(scene, renderer, town, lite) {
   ]);
   const pair = (g, tile) => merge([-1, 1].map(s => paint(meterUV(g(), tile).translate(s * 0.29, 0, 0).rotateY(s * -0.12).translate(s * 0.74, 0, 0.09), 0xffffff)));
   inst(frameG, mats.plain, frames, !lite);
-  const pane = new THREE.MeshPhysicalMaterial({ color: 0x141c22, roughness: 0.06, metalness: 0, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5 });
+  const pane = new THREE.MeshPhysicalMaterial({ color: 0x141c22, roughness: 0.06, metalness: 0, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5, side: THREE.DoubleSide });
   inst(new THREE.PlaneGeometry(1.12, 1.84).translate(0, 0, -0.2), pane, glass, false);
   inst(pair(() => boxG(0.5, 1.74, 0.05), 1.82), mats.louver, shutters, !lite);
   inst(parts([-1, 1].flatMap(s => [...[-0.9, 0.9].map(y => [boxG(0.58, 0.07, 0.075).rotateY(s * -0.12), 0xffffff, s * 1.03, y, 0.12]), ...[0.02, 0.56].map(x => [boxG(0.06, 1.86, 0.075).rotateY(s * -0.12), 0xffffff, s * (0.75 + x), 0, 0.09 + x * 0.12])])), mats.plain, shutters, !lite);
   inst(paint(meterUV(boxG(1.4, 2.5, 0.08).translate(0, 1.25, -0.2), 2), 0xffffff), mats.planks, doors, false);
-  inst(paint(meterUV(merge([boxG(0.24, 2.6, 0.2).translate(-0.82, 1.3, 0.03), boxG(0.24, 2.6, 0.2).translate(0.82, 1.3, 0.03), boxG(1.96, 0.3, 0.26).translate(0, 2.68, 0.05), boxG(2.1, 0.09, 0.36).translate(0, 2.87, 0.09), boxG(1.9, 0.14, 0.5).translate(0, 0.05, 0.12)]), 4), 0xeee2cb), mats.stone, doors.map(d => [d[0]]), !lite);
-  inst(parts([[boxG(1.36, 0.1, 0.05), 0x2c2825, 0, 0.5, -0.14], [boxG(1.36, 0.1, 0.05), 0x2c2825, 0, 2, -0.14], [new THREE.TorusGeometry(0.09, 0.018, 6, 16), 0x8d7340, 0.42, 1.12, -0.12]]), mats.iron, doors.map(d => [d[0]]), false);
+  inst(paint(meterUV(merge([boxG(0.24, 2.6, 0.2).translate(-0.82, 1.3, 0.03), boxG(0.24, 2.6, 0.2).translate(0.82, 1.3, 0.03), boxG(1.96, 0.3, 0.26).translate(0, 2.68, 0.05), boxG(2.1, 0.09, 0.36).translate(0, 2.87, 0.09), boxG(1.9, 0.14, 0.5).translate(0, 0.05, 0.12)]), 4), 0xeee2cb), mats.stone, doors.map(d => [d[0], undefined, d[2]]), !lite);
+  inst(parts([[boxG(1.36, 0.1, 0.05), 0x2c2825, 0, 0.5, -0.14], [boxG(1.36, 0.1, 0.05), 0x2c2825, 0, 2, -0.14], [new THREE.TorusGeometry(0.09, 0.018, 6, 16), 0x8d7340, 0.42, 1.12, -0.12]]), mats.iron, doors.map(d => [d[0], undefined, d[2]]), false);
   inst(parts([[boxG(1.35, 0.26, 0.3), 0xa8663f, 0, -0.8, 0.3], [boxG(1.41, 0.05, 0.36), 0xb87649, 0, -0.68, 0.3]]), mats.plain, boxes, false);
   inst(paint(meterUV(merge([boxG(0.8, 1.7, 0.8), boxG(1, 0.16, 1).translate(0, 0.85, 0), boxG(0.92, 0.1, 0.92).translate(0, 0.7, 0)]), 4), 0xe8c8a8), mats.stone, chims);
   inst(parts([[boxG(0.5, 0.35, 0.5), 0x2a211d, 0, 1.08], [boxG(0.84, 0.07, 0.84), 0xa96a4a, 0, 1.28]]), mats.plain, chims);
@@ -407,7 +421,7 @@ export function buildWorld(scene, renderer, town, lite) {
   water.position.y = 0.06;
   lathe([[78.7, 0], [78.7, 0.22], [78, 0.22], [78, 0]], 0xf1e3c4);
 
-  for (const k in batch) add(merge(batch[k]), mats[k]);
+  for (const k in batch) meshes[k] = add(merge(batch[k]), mats[k]);
 
   /* ---------- stalls can be shot to pieces ---------- */
   const stalls = new Map();
@@ -420,7 +434,81 @@ export function buildWorld(scene, renderer, town, lite) {
     const m = add(parts(L), mats.plain); m.position.set(o.x, 0, o.z); m.rotation.y = o.ry; stalls.set(o, m);
   }
 
-  return { time, ripple, fallMat, falls: FALLS, stalls, node: { ring, fill, halo } };
+  /* ---------- broken walls ---------- */
+  const zero = new M4().makeScale(0, 0, 0), gone = [], RIMS = lite ? 60 : 110, HEAPS = lite ? 60 : 140; let rims = null, heaps, cracks, crackAt = 0; const cracked = new Map();
+  const pool = (g, m, n, cast) => { const o = new THREE.InstancedMesh(g, m, n); for (let i = 0; i < n; i++) o.setMatrixAt(i, zero); o.setColorAt(0, col.set(0xffffff)); o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false; o.visible = false; o.cap = n; o.count = o.next = 0; scene.add(o); return o; }; // only copies in use are drawn
+  const spawn = (o, m, c) => { const i = o.next; o.next = (i + 1) % o.cap; o.count = max(o.count, i + 1); o.visible = true; o.setMatrixAt(i, m); o.instanceMatrix.needsUpdate = true; if (c !== undefined) { o.setColorAt(i, col.set(c)); o.instanceColor.needsUpdate = true; } };
+  function prepare() { // made once the models are in
+    const P = art.house, skin = g => { g = g.clone(); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return paint(meterUV(g, 4), 0xffffff); };
+    rims = [0, 1, 2].map(i => [pool(P[`rim${i}_brick`].geometry, P.rim0_brick.material, RIMS, false), pool(skin(P[`rim${i}_out`].geometry), mats.plaster, RIMS, true), pool(skin(P[`rim${i}_in`].geometry), mats.plaster, RIMS, false)]);
+    heaps = [0, 1].map(i => pool(P[`rubble${i}`].geometry, P.rim0_brick.material, HEAPS, !lite));
+    const tex = canvasTex(256, 256, c => { // cracks that show a wall is about to go
+      c.lineCap = 'round'; const arm = (x, y, a, w, n) => { for (let i = 0; i < n; i++) { const q = 8 + R() * 12; a += (R() - 0.5) * 0.9; c.lineWidth = w *= 0.9; c.strokeStyle = 'rgba(38,26,18,.85)'; c.beginPath(); c.moveTo(x, y); x += cos(a) * q; y += sin(a) * q; c.lineTo(x, y); c.stroke(); if (R() < 0.3 && w > 1) arm(x, y, a + (R() < 0.5 ? 1 : -1), w * 0.6, n >> 1); } };
+      for (let i = 0; i < 9; i++) arm(128 + (R() - 0.5) * 30, 128 + (R() - 0.5) * 30, i * 0.7 + R() * 0.4, 5, 9);
+    });
+    cracks = pool(new THREE.PlaneGeometry(2.4, 2.4), new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4 }), 80, false);
+  }
+  const face = (h, k) => h.M.clone().multiply(new M4().makeRotationY(h.o.sides[k].ry));
+  function hide(c) {
+    const b = bits.get(c); if (!b || b.off) return; b.off = true; gone.push(b);
+    b.keep = b.runs.map(([m, a, n]) => { const p = meshes[m].geometry.attributes.position, was = p.array.slice(a * 3, (a + n) * 3); p.array.fill(0, a * 3, (a + n) * 3); p.addUpdateRange(a * 3, n * 3); p.needsUpdate = true; return was; });
+    for (const [o, i] of b.inst) { o.setMatrixAt(i, zero); o.instanceMatrix.needsUpdate = true; }
+  }
+  // The rooms of a house are built the first time one of its walls goes: inner walls with their windows, floors and furniture.
+  const DIM = 0.62, PAPER = [0xd9c7a4, 0xb9c4b4, 0xd8b7a0, 0xc3b8c6, 0xcfc9b8], HALLS = [['cupboard', 'table', 'chair', 'shelf', 'chair', 'crates', 'rug'], ['bed', 'cupboard', 'shelf', 'bed', 'chair', 'table', 'rug'], ['crates', 'shelf', 'crates', 'table', 'shelf', 'crates'], ['shelf', 'bed', 'table', 'cupboard', 'chair', 'chair', 'rug']];
+  // Neighbours in a ring overlap towards the back. How far the one at each end reaches into this house, as a depth at the back wall.
+  const lean = (o, e) => max(0, ...houses.flatMap(({ o: t }) => t === o ? [] : Array.from({ length: 42 }, (_, i) => { const p = onSide(t, 0, i % 2 ? t.hw : -t.hw, ((i >> 1) / 10 - 1) * t.hd), [x, z] = local(o, p.x, p.z); return x * e > 0 && abs(x) < o.hw && abs(z) < o.hd ? (o.hw - abs(x)) * 2 * o.hd / (o.hd - z) + 0.02 : 0; })));
+  function furnish(h) {
+    const { o, M } = h, walls = [], wood = [], plain = [], W = o.hw - WALL, D = o.hd - WALL, g = h.room = new THREE.Group(); h.inner = new Map(); h.stuff = [];
+    const dim = (x, y) => DIM * (0.82 + 0.18 * min(1, ((y % FLOOR) + FLOOR) % FLOOR / 1.2)); let filled = 0;
+    const slant = { 1: lean(o, 1), [-1]: lean(o, -1) }, end = (e, z) => W - max(0, slant[e] * (o.hd - z) / (2 * o.hd) - WALL), turn = e => -e * (PI / 2 - Math.atan(slant[e] / (2 * o.hd)));
+    o.sides.forEach((q, k) => {
+      const F = new M4().makeRotationY(q.ry), z = q.hd - WALL, a0 = WALL - q.hw;
+      for (let i = 0; i < q.n; i++) for (let f = 0; f < o.floors; f++) {
+        const u0 = max(a0, -q.hw + i * q.step), u1 = min(-a0, -q.hw + (i + 1) * q.step), v0 = f * FLOOR, v1 = v0 + FLOOR, w = q.street && h.openings[k]?.[i * o.floors + f], L = [];
+        const quad = (a, b, c, d) => { if (b - a > 0.001 && d - c > 0.001) L.push(new THREE.PlaneGeometry(b - a, d - c).rotateY(PI).translate((a + b) / 2, (c + d) / 2, z)); };
+        if (w) { const [a, b, c, d] = w; quad(u0, a, v0, v1); quad(b, u1, v0, v1); quad(a, b, v0, c); quad(a, b, d, v1); for (const x of [a, b]) L.push(new THREE.PlaneGeometry(0.1, d - c).rotateY(x === a ? PI / 2 : -PI / 2).translate(x, (c + d) / 2, z + 0.05)); } else quad(u0, u1, v0, v1);
+        const G = merge(L); meterUV(G, 4); paint(G, PAPER[(o.id + f) % 5], dim); G.applyMatrix4(F); if (k > 1 && !q.street) { const e = k === 2 ? 1 : -1, a = G.attributes.position; for (let i = 0; i < a.count; i++) a.setX(i, e * end(e, a.getZ(i))); } walls.push(G); h.inner.set(k + '/' + (i * o.floors + f), [filled, G.attributes.position.count]); filled += G.attributes.position.count;
+      }
+    });
+    for (let f = 0; f < o.floors; f++) {
+      const y = f ? f * FLOOR + STEP + 0.01 : 0.03; wood.push(paint(meterUV(new THREE.PlaneGeometry(W * 2, D * 2).rotateX(-PI / 2), 2.2), 0xb98f66, () => DIM + 0.1).translate(0, y, 0));
+      const top = (f + 1) * FLOOR - 0.1; plain.push(paint(new THREE.PlaneGeometry(W * 2, D * 2).rotateX(PI / 2), 0xd8ccb2, () => DIM * 0.8).translate(0, top, 0));
+      for (let x = -W + 0.6; x < W; x += 1.15) wood.push(paint(meterUV(boxG(0.14, 0.16, D * 2), 2), 0x6d4c33, () => DIM).translate(x, top - 0.08, 0)); // beams
+    }
+    const mk = (L, m, cast) => { const q = new THREE.Mesh(merge(L), m); q.castShadow = cast; q.receiveShadow = true; g.add(q); return q; };
+    Object.assign(h, { end, turn, W, D }); h.paper = mk(walls, mats.plaster, false); mk(wood, mats.planks, true); mk(plain, mats.plain, false); g.applyMatrix4(M); scene.add(g);
+  }
+  // Furniture is one mesh per storey, made when that storey is first opened and drawn only from nearby.
+  function furniture(h, f) {
+    const { o, end, turn, W, D } = h, P = art.house, r = rng(o.id * 71 + f * 13 + 5), L = [], y = f ? f * FLOOR + STEP + 0.01 : 0.03, top = (f + 1) * FLOOR - 0.1;
+    // furniture stands along the blind end walls, clear of the ways through
+    const kit = HALLS[(o.id + f * 3 + floor(r() * 2)) % 4], stand = (n, x, z, ry) => { L.push(P[n].geometry.clone().applyMatrix4(at(x, n === 'lamp' ? top : n === 'painting' ? y + 1.7 : y, z, ry))); };
+    kit.forEach((n, i) => { const s = i % 2 ? 1 : -1, z = D * [-0.62, 0.02, 0.6][i >> 1] + (r() - 0.5) * 0.4; if (n === 'rug') stand(n, (r() - 0.5) * W * 0.6, 0, r() * 0.4); else if (n === 'chair') stand(n, s * (end(s, z - 0.5) - 1.1), z, r() * 6); else stand(n, s * (end(s, z - 0.5) - (n === 'table' ? 0.6 : n === 'bed' ? 1.1 : n === 'crates' ? 0.75 : 0.27)), z, turn(s)); });
+    stand('lamp', 0, 0, 0); for (const e of [1, -1]) if (!(e > 0 ? o.first : o.last)) stand('painting', e * (end(e, 0) - 0.02), 0, turn(e));
+    const m = h.stuff[f] = new THREE.Mesh(mergeGeometries(L), art.dim ??= Object.assign(P.table.material.clone(), { color: new THREE.Color(0.8, 0.78, 0.76) })); m.receiveShadow = true; m.at = new V3(o.x, y, o.z); h.room.add(m);
+  }
+  const breakable = {
+    // Without an eye (while loading) everything is drawn, in view or not.
+    tend(eye) { for (const h of houses) if (h.room?.visible) { for (const m of h.stuff) if (m) m.visible = m.open && (!eye || m.at.distanceTo(eye) < (lite ? 16 : 30)); for (const m of h.room.children) m.frustumCulled = !!eye; } },
+    prepare,
+    crack({ s, k, j, p, n }) { const m = face(houses[s.id], k).setPosition(p.x + n.x * 0.03, p.y, p.z + n.z * 0.03); cracked.set(key(s, k, j), cracks.next); spawn(cracks, m); },
+    breach({ s, k, j, i, f, p, n }) {
+      const h = houses[s.id], c = key(s, k, j), q = s.sides[k]; if (!h.room) furnish(h); h.room.visible = true; if (!h.stuff[f]) furniture(h, f); h.stuff[f].open = true; hide(c);
+      const run = h.inner.get(k + '/' + j), a = h.paper.geometry.attributes.position; (h.was ??= a.array.slice()); a.array.fill(0, run[0] * 3, (run[0] + run[1]) * 3); a.addUpdateRange(run[0] * 3, run[1] * 3); a.needsUpdate = true;
+      const w = onSide(s, k, -q.hw + (i + 0.5) * q.step, q.hd), m = face(h, k).setPosition(w.x, f * FLOOR, w.z).multiply(new M4().makeScale(q.step / 3, 1, 1)), R3 = rims[(s.id + j) % 3];
+      spawn(R3[0], m); spawn(R3[1], m, h.tint); spawn(R3[2], m, new THREE.Color(PAPER[(s.id + f) % 5]).multiplyScalar(DIM));
+      const d = onSide(s, k, -q.hw + (i + 0.5) * q.step + sin(j * 7) * 0.4, q.hd + 0.35); spawn(heaps[j % 2], new M4().makeRotationY(s.ry + q.ry + (j % 3 - 1) * 0.3).setPosition(d.x, 0, d.z).multiply(new M4().makeScale(1.1, 0.8 + (j % 4) * 0.12, 1)));
+      const at0 = cracked.get(c); if (at0 !== undefined) { cracks.setMatrixAt(at0, zero); cracks.instanceMatrix.needsUpdate = true; cracked.delete(c); }
+    },
+    restore() { // a new match starts with every wall whole
+      for (const b of gone) { b.off = false; b.runs.forEach(([m, a, n], i) => { const p = meshes[m].geometry.attributes.position; p.array.set(b.keep[i], a * 3); p.addUpdateRange(a * 3, n * 3); p.needsUpdate = true; }); for (const [o, i, x] of b.inst) { o.setMatrixAt(i, x); o.instanceMatrix.needsUpdate = true; } }
+      gone.length = 0; cracked.clear(); for (const h of houses) if (h.room) { h.room.visible = false; for (const m of h.stuff) if (m) m.open = false; if (h.was) { const a = h.paper.geometry.attributes.position; a.array.set(h.was); a.clearUpdateRanges(); a.needsUpdate = true; } }
+      if (rims) for (const o of [...rims.flat(), ...heaps, cracks]) { o.count = o.next = 0; o.visible = false; }
+    },
+  };
+
+  return { time, ripple, fallMat, falls: FALLS, stalls, node: { ring, fill, halo }, breakable };
 }
 
 function arch(w, h) {
@@ -444,17 +532,20 @@ export function loadArt(renderer, lite) {
   Object.assign(art, { decals, sprites, lite, people: {},
     badge: new THREE.MeshStandardMaterial({ map: decals, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2 }),
     plume: new THREE.MeshBasicMaterial({ map: sprites, color: new THREE.Color(2.6, 1.7, 1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }) });
-  // Modelled and painted in Blender: tools/gun.py, arms.py, pack.py, crew.py. Plain <img> textures: hosted pages may block fetch of blob URLs.
+  // Modelled and painted in Blender: tools/gun.py, arms.py, pack.py, crew.py, house.py. Plain <img> textures: hosted pages may block fetch of blob URLs.
   const gltf = new GLTFLoader().register(p => { p.textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; }), seen = new Set();
   const small = t => { const i = t.image, k = 1024 / max(i.width, i.height); if (!lite || k >= 1) return; const c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; }; // phones keep a quarter of the pixels
   const model = f => gltf.loadAsync(file(`models/${f}.glb`)).then(g => { const parts = {}; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.userData.joints) parts.rig = o; if (!o.isMesh) return; parts[o.name] = o; const M = o.material; M.envMapIntensity = 1.15;
     for (const t of [M.map, M.normalMap, M.roughnessMap, M.emissiveMap]) if (t && !seen.has(t)) { seen.add(t); small(t); t.anisotropy = lite ? 4 : 16; renderer.initTexture(t); } }); return parts; });
-  art.rifle = model('rifle').then(p => Object.values(p)[0]); art.arms = model('arms'); art.gear = model('gear').then(p => art.kit = p);
+  art.rifle = model('rifle').then(p => Object.values(p)[0]); art.arms = model('arms'); art.gear = model('gear').then(p => art.kit = p); const house = model('house').then(p => art.house = p);
   const people = Object.keys(LOOK).map(k => model(k).then(p => art.people[k] = p));
-  return Promise.all([a, b, art.rifle.then(m => art.gun = m), art.arms, art.gear, ...people]);
+  return Promise.all([a, b, art.rifle.then(m => art.gun = m), art.arms, art.gear, house, ...people]);
 }
 const crop = (g, [x, y, w, h], size) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, (x + u.getX(i) * w) / size, 1 - (y + (1 - u.getY(i)) * h) / size); return g; };
-export const decal = (name, w) => crop(new THREE.PlaneGeometry(w, w * CELLS[name][3] / CELLS[name][2]), CELLS[name], 1024);
+export const decal = (name, w, [a, b, c, d] = [0, 1, 0, 1]) => { // optionally only the part from a to b across and c to d up
+  const h = w * CELLS[name][3] / CELLS[name][2], g = new THREE.PlaneGeometry(w * (b - a), h * (d - c)).translate(w * ((a + b) / 2 - 0.5), h * ((c + d) / 2 - 0.5), 0), u = g.attributes.uv;
+  for (let i = 0; i < 4; i++) u.setXY(i, a + u.getX(i) * (b - a), c + u.getY(i) * (d - c)); return crop(g, CELLS[name], 1024);
+};
 export const sprite = (n, g) => crop(g, [n % 4, floor(n / 4), 1, 1], 4); // n-th picture of the 4 by 4 sprite sheet
 const plumeG = () => merge([0, PI / 2].map(r => sprite(9, new THREE.PlaneGeometry(0.34, 0.95)).translate(0, -0.44, 0).rotateY(r)));
 
@@ -464,7 +555,7 @@ const LOOK = {
   kestrel: { armour: 0xd9dbd6, mark: 0x2fe0d0, bulk: 0.94 }, anvil: { armour: 0x9c8a5e, mark: 0xffb02e, bulk: 1.26 },
   mender: { armour: 0xe6e2d4, mark: 0x4fd67c, bulk: 0.96 }, cipher: { armour: 0x3b3550, mark: 0xb07cff, bulk: 0.9 },
 };
-const SIGHT = 0.128;
+const SLEEVE = { kestrel: [0.8, 0.92, 1.15], anvil: [0.85, 0.88, 0.6], mender: [0.72, 0.9, 0.62], cipher: [0.72, 0.52, 0.95] }, SIGHT = 0.128;
 // Far away an operator's outline takes the crew colour, so nobody gets lost against the stone: a shell turned inside out that grows with distance.
 const inkMat = color => new THREE.ShaderMaterial({
   side: THREE.BackSide, uniforms: { c: { value: new THREE.Color(color) } },
@@ -475,6 +566,9 @@ const RIM = [new THREE.Color(0.06, 0.62, 0.85), new THREE.Color(1.2, 0.26, 0.06)
 let kits; // materials per crew
 const kitOf = i => (kits ??= [0x18d8ff, 0xff4322].map(c => ({ line: inkMat(c) })))[i];
 
+// A rival marked by Cipher's pulse, drawn over everything.
+let ghost; const ghostMat = () => ghost ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 0.75, 2.4), transparent: true, opacity: 0.5, depthTest: false, depthWrite: false, fog: false });
+export const lumps = () => [art.house.chunk0, art.house.chunk1];
 export function makeFigure(kind, team) {
   const { armour: A, mark: Q, bulk: b } = LOOK[kind], H = HOT[team], kit = kitOf(team), heavy = kind === 'anvil';
   const body = makeBody(kind, art.people[kind], kit[kind] ??= crew(art.people[kind][kind].material, RIM[team]), kit.line, art.lite), g = new THREE.Group(); body.heavy = heavy;
@@ -489,25 +583,32 @@ export function makeFigure(kind, team) {
   else part(body.gun, 'rifle_far', art.gun.material);
   body.gun.scale.setScalar(heavy ? 1.35 : 1.06);
   body.flames = [-1, 1].map(s => { const f = new THREE.Mesh(plumeG(), art.plume); f.position.set(s * 0.155, -0.26, 0.035); f.renderOrder = 4; pack.add(f); return f; });
+  body.ghost = body.shape(ghostMat()); body.ghost.renderOrder = 8; body.ghost.visible = false; body.root.add(body.ghost);
   g.add(body.root, body.gun); return Object.assign(body, { g });
 }
 
 export function makeViewmodel() {
   const root = new THREE.Group(), gun = new THREE.Group(), left = new THREE.Group();
-  const support = new THREE.Group(), fore = new THREE.Group(), put = (to, m) => { m.receiveShadow = true; m.frustumCulled = false; to.add(m); };
-  art.rifle.then(m => put(gun, m.clone()));
+  const rifle = new THREE.Group(), big = new THREE.Group(), support = new THREE.Group(), bigSupport = new THREE.Group(), fore = new THREE.Group(), cloth = [], put = (to, m) => { m.receiveShadow = true; m.frustumCulled = false; to.add(m); };
+  art.rifle.then(m => put(rifle, m.clone()));
   // One glove, posed three ways: on the grip, under the handguard and open for the grapple and walls. The forearm hangs from the wrist and turns on its own.
-  art.arms.then(p => { for (const [n, m] of Object.entries(p)) put(n.endsWith('_right') ? gun : n.endsWith('_support') ? support : n === 'hand_open' ? left : fore, m); });
-  fore.position.y = -0.058; left.add(fore); gun.add(support);
-  for (const s of [-1, 1]) { const m = new THREE.Mesh(decal('receiver-serial', 0.092), art.badge); m.position.set(s * 0.0288, 0.024, s > 0 ? -0.2 : -0.09); m.rotation.y = s * PI / 2; m.frustumCulled = false; gun.add(m); }
+  art.arms.then(p => { for (const [n, m] of Object.entries(p)) { put(n.endsWith('_right') ? rifle : n.endsWith('_support') ? support : n.endsWith('_bigright') ? big : n.endsWith('_bigsupport') ? bigSupport : n === 'hand_open' ? left : fore, m); if (n.startsWith('sleeve')) cloth.push(m); } });
+  let barrels; art.gear.then(P => { for (const n of ['mini_body', 'mini_barrels', 'mini_glow']) { const m = new THREE.Mesh(P[n].geometry, n === 'mini_glow' ? new THREE.MeshBasicMaterial({ color: new THREE.Color(LOOK.anvil.mark).multiplyScalar(2.2) }) : P[n].material); if (n === 'mini_barrels') { m.geometry = art.spun ??= m.geometry.clone().translate(0, -0.018, 0); m.position.y = 0.018; barrels = m; } put(big, m); } });
+  fore.position.y = -0.058; left.add(fore); rifle.add(support); big.add(bigSupport); gun.add(rifle, big);
+  for (const s of [-1, 1]) { const m = new THREE.Mesh(decal('receiver-serial', 0.092), art.badge); m.position.set(s * 0.0288, 0.024, s > 0 ? -0.2 : -0.09); m.rotation.y = s * PI / 2; m.frustumCulled = false; rifle.add(m); }
   // glass with a coating, and a reticle that floats in it
   const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.057, 0.05), new THREE.MeshPhysicalMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.13, roughness: 0, metalness: 0, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0, iridescence: 0.7, iridescenceIOR: 1.6, envMapIntensity: 1.6, depthWrite: false }));
   lens.position.set(0, SIGHT, -0.112); lens.rotation.x = -0.09; lens.renderOrder = 8;
   const dot = new THREE.Mesh(decal('reticle', 0.042), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: new THREE.Color(5, 0.8, 0.35), map: art.decals }));
-  dot.position.set(0, SIGHT, -0.114); dot.renderOrder = 9; gun.add(lens, dot);
+  dot.position.set(0, SIGHT, -0.114); dot.renderOrder = 9; rifle.add(lens, dot);
   const flash = new THREE.Mesh(sprite(0, new THREE.PlaneGeometry(0.46, 0.46)), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 3.2, 1.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, map: art.sprites })), looks = [flash.geometry, sprite(1, new THREE.PlaneGeometry(0.46, 0.46))];
   flash.position.set(0, 0.018, -0.84); flash.material.opacity = 0; gun.add(flash);
   const light = new THREE.PointLight(0xffb060, 0, 14, 1.8); light.position.set(0, 0.05, -0.95); gun.add(light);
   root.add(gun, left);
-  return { root, gun, left, fore, support, flash, looks, light };
+  const vm = { root, gun, left, fore, flash, looks, light, get barrels() { return barrels; } };
+  vm.wear = kind => { // the class you play decides the gun and the colour of the sleeves
+    vm.heavy = kind === 'anvil'; rifle.visible = !vm.heavy; big.visible = vm.heavy; vm.support = vm.heavy ? bigSupport : support;
+    for (const m of cloth) m.material = art[kind + 'Sleeve'] ??= Object.assign(m.material.clone(), { color: new THREE.Color(...SLEEVE[kind]) });
+  };
+  vm.support = support; big.visible = false; return vm;
 }

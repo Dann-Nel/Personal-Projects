@@ -21,7 +21,7 @@ export function makeBody(kind, parts, skin, line, lite) {
   const put = (g, m) => { const o = new THREE.SkinnedMesh(g, m); o.bind(sk, new THREE.Matrix4()); o.frustumCulled = false; return o; }, body = g => { const o = put(g, skin); o.castShadow = o.receiveShadow = true; return o; };
   const away = new THREE.Group(); away.add(body(far), put(far, line)); lod.addLevel(body(near), 0); lod.addLevel(away, lite ? 7 : 14); root.add(B.hips, lod);
   const legs = at.thighL.y - at.footL.y;
-  return { root, B, at, back, hand, legs, W: Object.fromEntries(NAMES.map(n => [n, new Q4()])), run: 0, air: 0, phase: 0, lean: 0, dir: new V3(0, 0, -1) };
+  return { root, shape: m => put(far, m), B, at, back, hand, legs, W: Object.fromEntries(NAMES.map(n => [n, new Q4()])), run: 0, air: 0, phase: 0, lean: 0, dir: new V3(0, 0, -1) };
 }
 
 const a1 = new V3(), a2 = new V3(), a3 = new V3(), a4 = new V3(), a5 = new V3(), q1 = new Q4(), q2 = new Q4(), q3 = new Q4(), e1 = new THREE.Euler(0, 0, 0, 'YXZ'), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4();
